@@ -57,6 +57,15 @@ in
     ];
 
     home-manager.users.${myvars.username} = {
+      # 默认 Agent 指针仅在缺失时播种（dst），保留 `hao-agent --set` 的运行时切换能力
+      home.activation.haoAgentDefault = ''
+        if [ ! -e "$HOME/.config/hao-ai/default-agent" ]; then
+          ${pkgs.coreutils}/bin/install -d -m 700 "$HOME/.config/hao-ai"
+          printf 'dst\n' > "$HOME/.config/hao-ai/default-agent"
+          ${pkgs.coreutils}/bin/chmod 600 "$HOME/.config/hao-ai/default-agent"
+        fi
+      '';
+
       programs.zsh.shellAliases = {
         ai = "hao-agent";
         ai-pick = "hao-agent --pick";
