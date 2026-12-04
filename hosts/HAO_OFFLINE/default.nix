@@ -40,10 +40,25 @@
     };
   };
 
-  # 合盖行为由 logind 管理；LID_CLOSE_ACTION 不是 TLP 的配置参数。
+  # 合盖与空闲/快捷键行为由 logind 管理；LID_CLOSE_ACTION 不是 TLP 的配置参数。
   services.logind.settings.Login = {
     HandleLidSwitch = "ignore";
     HandleLidSwitchExternalPower = "ignore";
+    HandleLidSwitchDocked = "ignore";
+    HandleSuspendKey = "ignore";
+    HandleSuspendKeyLongPress = "ignore";
+    HandleHibernateKey = "ignore";
+    HandleHibernateKeyLongPress = "ignore";
+    IdleAction = "ignore";
+  };
+
+  # 屏蔽全部睡眠/休眠 target，确保合盖、空闲、快捷键或上层调用均无法触发休眠。
+  systemd.targets = {
+    sleep.enable = false;
+    suspend.enable = false;
+    hibernate.enable = false;
+    hybrid-sleep.enable = false;
+    suspend-then-hibernate.enable = false;
   };
 
   # ── Noctalia 省电模式（笔记本） ─────────────────────────────────────
