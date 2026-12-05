@@ -147,6 +147,33 @@ in
 
         prefer-no-csd
 
+        // A+B：niri 26.04 原生背景模糊（Noctara-Dots 实测参数，本机 niri validate 通过）
+        blur {
+            passes 2
+            offset 3.0
+            noise 0.03
+            saturation 1.0
+        }
+
+        // A+B：Noctalia V5.6.0 的 layer namespace 实测值（niri msg layers）：
+        //   noctalia-bar-main / noctalia-dock（当前会话已存在）
+        //   源码 src/shell/*：noctalia-panel / noctalia-attached-panel /
+        //   noctalia-notification / noctalia-osd（打开面板/通知/OSD 时才出现）
+        // xray false = 模糊"背后的内容"，而不是模糊层自己。
+        layer-rule {
+            match namespace=r#"^noctalia-(bar-[^"]+|dock|panel|attached-panel|notification|osd)$"#
+            background-effect {
+                blur true
+                xray false
+            }
+        }
+
+        // A+B：壁纸层压到 backdrop（笔记本 wallpaper=false 时不生效，台式机才有意义）
+        layer-rule {
+            match namespace="^noctalia-wallpaper$"
+            place-within-backdrop true
+        }
+
         // V5：通知动作与窗口激活在无效 serial 时也能正常工作
         debug {
             honor-xdg-activation-with-invalid-serial
@@ -189,10 +216,16 @@ in
           workspace "AI" {}
         ''}
 
-        // 所有窗口统一 8px 圆角（边框/焦点环同步），并裁剪窗口内容到圆角
+        // A+B：所有窗口统一 12px 圆角 + 半透 + 背景模糊（焦点环/边框保留 1px）
         window-rule {
-            geometry-corner-radius 8
+            geometry-corner-radius 12
             clip-to-geometry true
+            draw-border-with-background false
+            opacity 0.975
+            background-effect {
+                blur true
+                xray false
+            }
         }
 
         ${lib.optionalString config.modules.desktop.ai-agent.enable ''
@@ -216,12 +249,24 @@ in
         ''}
 
         layout {
-            // 焦点环和边框都改为 1px
+            // A+B：间距 10，薰衣草强调色焦点环 2px；边框保留 1px
+            gaps 10
             focus-ring {
-                width 1
+                width 2
+                active-color "#ddb9f7"
+                inactive-color "#2e2a38"
             }
             border {
                 width 1
+            }
+            // A：保守阴影（hoenn 实测值）
+            shadow {
+                on
+                draw-behind-window true
+                softness 30
+                spread 5
+                offset x=0 y=5
+                color "#0007"
             }
         }
 
@@ -380,6 +425,22 @@ in
 
           bar.main = {
             position = "top";
+            # ── A+B 视觉升级（v5.6.0 example.toml 的 [bar.main] 键名）──────────
+            thickness = 28;
+            margin_edge = 8;
+            margin_ends = 12;
+            padding = 12;
+            widget_spacing = 8;
+            radius = 12;
+            background_opacity = 0.85;
+            compositor_blur = true;
+            shadow = true;
+            # 胶囊（A 的"悬浮感"主体；capsule_* 在 example.toml 里是注释示例键，同属 V5）
+            capsule = true;
+            capsule_fill = "surface_container";
+            capsule_opacity = 0.92;
+            capsule_border = "outline_variant";
+            capsule_border_width = 1.0;
             start = [ "launcher" "clock" "workspaces" ];
             center = [ ];
             end = [
@@ -390,6 +451,13 @@ in
               "battery"
               "control-center"
             ];
+          };
+
+          # 面板背后的模糊背板（example.toml [backdrop]；默认 enabled=false，必须显式打开）
+          backdrop = {
+            enabled = true;
+            blur_intensity = 0.5;
+            tint_intensity = 0.3;
           };
 
           # HAO AI 入口：由本地 Luau 插件 hao/ai-agent 提供（见 noctalia-plugins/ai-agent/）。
