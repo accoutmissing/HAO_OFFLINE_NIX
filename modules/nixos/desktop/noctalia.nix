@@ -160,10 +160,12 @@ in
         //   源码 src/shell/*：noctalia-panel / noctalia-attached-panel /
         //   noctalia-notification / noctalia-osd（打开面板/通知/OSD 时才出现）
         // xray false = 模糊"背后的内容"，而不是模糊层自己。
+        // ⚠ 不要加 blur true：dock.auto_hide=true 会常驻一个不可见的底部 dock 层，
+        // 加上 blur 后隐藏态 dock 也照样被糊，屏底会出现一条永久置顶的磨砂带。
+        // 可见区的模糊由 Noctalia 自己的 compositor_blur 请求，这里只定 xray 模式。
         layer-rule {
             match namespace=r#"^noctalia-(bar-[^"]+|dock|panel|attached-panel|notification|osd)$"#
             background-effect {
-                blur true
                 xray false
             }
         }
@@ -417,8 +419,13 @@ in
             enabled = lib.mkDefault true;   # V4 disableDesktopWidgets=false
           };
 
+          # ── Dock：关掉 ────────────────────────────────────────────────────
+          # V5 的 dock 即使 auto_hide 也会在屏底留一条"背景 + 模糊"的浮层；
+          # 我们 pinned = []（没有任何固定应用），显示出来只是一条空的磨砂带，
+          # 会被误看成"屏底贴了一块透明板"。niri 上用 Mod+Space 启动器即可。
+          # 想恢复：enabled = true 并从 example.toml 配 pinned。
           dock = {
-            enabled = true;
+            enabled = false;
             position = "bottom";
             auto_hide = true;        # V4 displayMode = "auto_hide"
           };
