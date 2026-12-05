@@ -3,30 +3,17 @@ let
   inherit (lib) mkEnableOption mkIf;
   cfg = config.modules.desktop.noctalia;
   system = pkgs.stdenv.hostPlatform.system;
-  # Qt 6.12 MOC fix from https://github.com/quickshell-mirror/quickshell/commit/5d5d49873fe8cf1f99ddfd5006ceb2057c5c9b13, adjusted for locked noctalia-qs f308426.
-  quickshellQt612 = inputs.noctalia.inputs.noctalia-qs.packages.${system}.default.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ../../../qt612-f308426.patch ];
-  });
-  # 与运行时验证过的 fork 保持一致：Noctalia 的 `Color` 单例在 Qt 6.12 /
-  # Quickshell 下会与类型解析冲突，统一重命名为 `HaoColor`（含所有引用）。
-  noctaliaShellQt612 = (inputs.noctalia.packages.${system}.default.override {
-    quickshell = quickshellQt612;
-  }).overrideAttrs (old: {
-    installPhase = (old.installPhase or "") + ''
-      shellDir="$out/share/noctalia-shell"
-      mv "$shellDir/Commons/Color.qml" "$shellDir/Commons/HaoColor.qml"
-      find "$shellDir" -type f -name '*.qml' -exec sed -i \
-        -e 's/\bColor\./HaoColor./g' \
-        -e 's/target: Color\b/target: HaoColor/g' {} +
-    '';
-  });
+  # V5 是 meson 编译的原生二进制（C++），不再依赖 quickshell；
+  # 原来为 Qt 6.12 打的两处补丁（quickshellQt612 / noctaliaShellQt612）整段移除，
+  # 旧绑定仍引用已不存在 input 会导致 eval 失败。
+  noctaliaPkg = inputs.noctalia.packages.${system}.default;
   # 登录页背景：与 Noctalia 壁纸同源，构建时预模糊并轻微压暗，
   # 让 ReGreet 的半透明卡片更清晰（GTK 本身不支持实时背景模糊）。
   greeterWallpaper = pkgs.runCommand "noctalia-greeter-wallpaper.png"
     {
       nativeBuildInputs = [ pkgs.imagemagick ];
     } ''
-    magick ${noctaliaShellQt612}/share/noctalia-shell/Assets/Wallpaper/noctalia.png \
+    magick ${noctaliaPkg}/share/noctalia/assets/noctalia-wallpaper.png \
       -resize 2560x1440^ -gravity center -extent 2560x1440 \
       -blur 0x28 -brightness-contrast -8x0 "$out"
   '';
@@ -41,7 +28,7 @@ in
   config = mkIf cfg.enable {
     # ── 安装 Noctalia 包 + swayidle（空闲锁屏） ──────────────────────
     environment.systemPackages = with pkgs; [
-      noctaliaShellQt612
+      noctaliaPkg
       swayidle # 空闲检测 → 自动锁屏
       tmux # HAO AI 面板的持久会话（收起面板不丢 agent）
     ];
@@ -143,7 +130,7 @@ in
 
     # ── Home Manager 集成 ────────────────────────────────────────────────
     home-manager.users.${myvars.username} = {
-      programs.noctalia-shell.package = noctaliaShellQt612;
+      programs.noctalia.package = noctaliaPkg;
 
       imports = [
         inputs.noctalia.homeModules.default
@@ -155,10 +142,28 @@ in
       xdg.configFile."niri/config.kdl".text = ''
         // 等网络可用再启动：Noctalia 的天气请求在开机网络未就绪时会永久挂起
         // 且不再重试，导致天气组件空白，直到手动重启 shell。
-        spawn-at-startup "sh" "-c" "for i in $(seq 1 30); do getent hosts api.open-meteo.com >/dev/null 2>&1 && break; sleep 1; done; exec noctalia-shell"
-        spawn-at-startup "swayidle" "-w" "timeout" "300" "noctalia-shell ipc call lockScreen lock" "before-sleep" "noctalia-shell ipc call lockScreen lock"
+        spawn-at-startup "sh" "-c" "for i in $(seq 1 30); do getent hosts api.open-meteo.com >/dev/null 2>&1 && break; sleep 1; done; exec noctalia"
+        spawn-at-startup "swayidle" "-w" "timeout" "300" "noctalia msg session lock" "before-sleep" "noctalia msg session lock"
 
         prefer-no-csd
+
+        // V5：通知动作与窗口激活在无效 serial 时也能正常工作
+        debug {
+            honor-xdg-activation-with-invalid-serial
+        }
+
+        // V5：设置窗口浮起（1080x920），不要被当作普通窗口平铺
+        window-rule {
+            match app-id=r#"^dev\.noctalia\.Noctalia$"#
+            open-floating true
+            default-column-width { fixed 1080; }
+            default-window-height { fixed 920; }
+        }
+
+        // V5：overview 用纯色背景（笔记本关闭壁纸，避免依赖 backdrop layer）
+        overview {
+            backdrop-color "#181825"
+        }
 
         input {
             keyboard {
@@ -243,8 +248,8 @@ in
             Mod+Shift+E hotkey-overlay-title="退出 niri" { quit; }
 
             // ── Noctalia ──
-            Mod+Space hotkey-overlay-title="打开应用启动器" { spawn "noctalia-shell" "ipc" "call" "launcher" "toggle"; }
-            Mod+Alt+L hotkey-overlay-title="锁屏" { spawn "noctalia-shell" "ipc" "call" "lockScreen" "lock"; }
+            Mod+Space hotkey-overlay-title="打开应用启动器" { spawn-sh "noctalia msg panel-toggle launcher"; }
+            Mod+Alt+L hotkey-overlay-title="锁屏" { spawn-sh "noctalia msg session lock"; }
             ${lib.optionalString config.modules.desktop.ai-agent.enable ''
               Mod+grave hotkey-overlay-title="呼出 / 收起 AI Agent" { spawn "hao-agent-toggle"; }
               Mod+Shift+Ctrl+A hotkey-overlay-title="AI Agent（备用键）" { spawn "hao-agent-toggle"; }
@@ -314,11 +319,11 @@ in
             Alt+Print hotkey-overlay-title="窗口截图" { screenshot-window; }
 
             // ── 音量 / 亮度（Noctalia OSD） ──
-            XF86AudioLowerVolume hotkey-overlay-title="音量 -" allow-when-locked=true { spawn "noctalia-shell" "ipc" "call" "volume" "decrease"; }
-            XF86AudioRaiseVolume hotkey-overlay-title="音量 +" allow-when-locked=true { spawn "noctalia-shell" "ipc" "call" "volume" "increase"; }
-            XF86AudioMute        hotkey-overlay-title="静音" allow-when-locked=true { spawn "noctalia-shell" "ipc" "call" "volume" "muteOutput"; }
-            XF86MonBrightnessDown hotkey-overlay-title="亮度 -" allow-when-locked=true { spawn "noctalia-shell" "ipc" "call" "brightness" "decrease"; }
-            XF86MonBrightnessUp   hotkey-overlay-title="亮度 +" allow-when-locked=true { spawn "noctalia-shell" "ipc" "call" "brightness" "increase"; }
+            XF86AudioLowerVolume hotkey-overlay-title="音量 -" allow-when-locked=true { spawn-sh "noctalia msg volume-down"; }
+            XF86AudioRaiseVolume hotkey-overlay-title="音量 +" allow-when-locked=true { spawn-sh "noctalia msg volume-up"; }
+            XF86AudioMute        hotkey-overlay-title="静音" allow-when-locked=true { spawn-sh "noctalia msg volume-mute"; }
+            XF86MonBrightnessDown hotkey-overlay-title="亮度 -" allow-when-locked=true { spawn-sh "noctalia msg brightness-down"; }
+            XF86MonBrightnessUp   hotkey-overlay-title="亮度 +" allow-when-locked=true { spawn-sh "noctalia msg brightness-up"; }
         }
       '';
 
@@ -336,76 +341,81 @@ in
         set -sg terminal-features ",*:RGB"
       '';
 
-      programs.noctalia-shell = {
+      programs.noctalia = {
         enable = true;
 
+        # V5 配置：V4 的 7 个顶层键按官方 example.toml(v5.6.0) 重新表达。
+        # 壁纸 / 桌面组件默认开，笔记本由 hosts/HAO_OFFLINE 用 mkForce 关掉，
+        # 台式机 HAO_DESKTOP 不受影响。
         settings = {
-          bar = {
-            position = "top";
-            density = "default";
-            widgets = {
-              left = [
-                { id = "Launcher"; }
-                { id = "Clock"; }
-                { id = "Workspace"; }
-              ];
-              center = [ ];
-              right = [
-                {
-                  # HAO AI 入口：左键呼出/收起，文字显示当前 agent，开启时高亮
-                  id = "CustomButton";
-                  icon = "robot";
-                  leftClickExec = "hao-agent-toggle";
-                  generalTooltipText = "AI Agent（左键呼出 / 收起）";
-                  textCommand = "hao-agent-status";
-                  textIntervalMs = 2000;
-                  parseJson = true;
-                }
-                { id = "Tray"; }
-                { id = "Volume"; }
-                { id = "Brightness"; }
-                { id = "Battery"; }
-                { id = "ControlCenter"; }
-              ];
+          shell = {
+            # 界面语言（对应 V4 的 general.language）
+            lang = "zh-CN";
+          };
+
+          theme = {
+            mode = "dark";           # V4 colorSchemes.darkMode
+            source = "builtin";
+            builtin = "Noctalia";    # V4 "Noctalia (default)"
+            templates = {
+              enable_builtin_templates = true;
+              builtin_ids = [ "gtk" ];  # GTK 应用跟随主题（V4 templates.activeTemplates）
             };
+          };
+
+          wallpaper = {
+            enabled = lib.mkDefault true;   # V4 disableWallpaper=false
+            fill_mode = "crop";             # V4 wallpaper.fillMode
+          };
+
+          desktop_widgets = {
+            enabled = lib.mkDefault true;   # V4 disableDesktopWidgets=false
           };
 
           dock = {
             enabled = true;
             position = "bottom";
-            displayMode = "auto_hide";
+            auto_hide = true;        # V4 displayMode = "auto_hide"
           };
 
-          general = {
-            lockOnSuspend = true;
-            # 桌面壳层界面语言（Noctalia 支持 zh-CN）
-            language = "zh-CN";
+          bar.main = {
+            position = "top";
+            start = [ "launcher" "clock" "workspaces" ];
+            center = [ ];
+            end = [
+              "hao-agent"
+              "tray"
+              "volume"
+              "brightness"
+              "battery"
+              "control-center"
+            ];
           };
 
-          colorSchemes = {
-            darkMode = true;
-            predefinedScheme = "Noctalia (default)";
+          # HAO AI 入口：由本地 Luau 插件 hao/ai-agent 提供（见 noctalia-plugins/ai-agent/）。
+          # 显示当前默认 Agent 名，窗口开关事件驱动高亮；左键/右键由插件脚本的
+          # onClick / onRightClick 处理 —— 这里不能再写 actions，绑定会盖掉回调。
+          widget = {
+            "hao-agent" = {
+              type = "hao/ai-agent:bar";
+            };
           };
 
-          # GTK 应用（Thunar 等）跟随全局主题：生成 ~/.config/gtk-{3,4}.0/noctalia.css，
-          # 并通过 dconf 同步 gtk-theme = adw-gtk3[-dark] 与 color-scheme。
-          templates.activeTemplates = [
-            {
-              id = "gtk";
-              enabled = true;
-            }
-          ];
-
-          wallpaper = {
-            enabled = true;
-            fillMode = "crop";
-          };
-
-          # 性能模式：笔记本省电，台式机全开
-          # 通过 hosts/<hostname>/default.nix 直接覆盖 home-manager 的 settings
-          noctaliaPerformance = {
-            disableWallpaper = lib.mkDefault false;
-            disableDesktopWidgets = lib.mkDefault false;
+          # 本地插件源：Nix store 里的只读目录（scan 规则 <dir>/<plugin>/plugin.toml）。
+          # 放在 /etc/nixos/assets/ 下：modules/nixos/desktop 用 mylib.scanPaths 自动导入
+          # 一切 .nix 与子目录，插件数据放在那里会被当模块导入。
+          # enabled 里的 id 来自 plugin.toml 的 id 字段（hao/ai-agent）。
+          plugins = {
+            auto_update = "none";
+            enabled = [ "hao/ai-agent" ];
+            source = [
+              {
+                name = "hao-local";
+                kind = "path";
+                location = "${../../../assets/noctalia-plugins}";
+                enabled = true;
+              }
+            ];
           };
         };
       };

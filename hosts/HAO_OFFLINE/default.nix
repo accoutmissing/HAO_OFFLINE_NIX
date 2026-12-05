@@ -62,9 +62,9 @@
   };
 
   # ── Noctalia 省电模式（笔记本） ─────────────────────────────────────
-  home-manager.users.${myvars.username}.programs.noctalia-shell.settings.noctaliaPerformance = {
-    disableWallpaper = lib.mkForce true;
-    disableDesktopWidgets = lib.mkForce true;
+  home-manager.users.${myvars.username}.programs.noctalia.settings = {
+    wallpaper.enabled = lib.mkForce false;
+    desktop_widgets.enabled = lib.mkForce false;
   };
 
   # ── 模块开关 ─────────────────────────────────────────────────────────

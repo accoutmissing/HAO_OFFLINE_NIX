@@ -1,0 +1,12 @@
+id          = "hao/ai-agent"
+name        = "HAO AI Agent"
+version     = "1.0.0"
+plugin_api  = 54
+author      = "hao"
+license     = "MIT"
+icon        = "robot"
+description = "HAO AI 入口：显示当前默认 Agent，窗口开关事件驱动高亮，左键呼出/收起，右键切换默认。"
+
+[[widget]]
+id    = "bar"
+entry = "bar.luau"

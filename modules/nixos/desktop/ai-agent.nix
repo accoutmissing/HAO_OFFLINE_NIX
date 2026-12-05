@@ -5,8 +5,14 @@ let
 
   scriptBody = path: removePrefix "#!/usr/bin/env bash\n" (builtins.readFile path);
 
+  # 与 noctalia.nix 统一写法：先取 system，再引用 flake 的包
+  system = pkgs.stdenv.hostPlatform.system;
+
+  # V5 包：给 OSD 提示与动作绑定用
+  noctaliaPkg = inputs.noctalia.packages.${system}.default;
+
   # omp 来自 oh-my-pi flake 的源码构建（flake.lock 固定版本）
-  omp = inputs.oh-my-pi.packages.${pkgs.stdenv.hostPlatform.system}.omp;
+  omp = inputs.oh-my-pi.packages.${system}.omp;
 
   haoAgent = pkgs.writeShellApplication {
     name = "hao-agent";
@@ -41,6 +47,23 @@ let
     ];
     text = scriptBody ../../../scripts/hao-agent-status;
   };
+
+  # 只切换默认 Agent，不启动（`hao-agent --pick` 会直接 exec 启动，不能挂按钮）
+  haoAgentPickDefault = pkgs.writeShellApplication {
+    name = "hao-agent-pick-default";
+    runtimeInputs = with pkgs; [
+      haoAgent
+      fuzzel
+      noctaliaPkg
+    ];
+    text = ''
+      set -euo pipefail
+      sel="$(hao-agent --list | fuzzel --dmenu --prompt='默认 AI Agent > ')" || exit 0
+      [[ -n ''${sel} ]] || exit 0
+      hao-agent --set "''${sel}"
+      noctalia msg osd-show robot "''${sel}" || true
+    '';
+  };
 in
 {
   options.modules.desktop.ai-agent.enable =
@@ -51,6 +74,7 @@ in
       haoAgent
       haoAgentToggle
       haoAgentStatus
+      haoAgentPickDefault
       omp
       pkgs.codex
       pkgs.opencode
