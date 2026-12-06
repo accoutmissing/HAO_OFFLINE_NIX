@@ -27,7 +27,7 @@
 
     # 终端 AI 编码 Agent（源码构建，HM/NixOS 模块）
     oh-my-pi = {
-      url = "github:can1357/oh-my-pi";
+      url = "github:can1357/oh-my-pi/v19.4.5";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
