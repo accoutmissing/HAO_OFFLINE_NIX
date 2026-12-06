@@ -401,22 +401,22 @@ in
           };
 
           theme = {
-            mode = "dark";           # V4 colorSchemes.darkMode
+            mode = "dark"; # V4 colorSchemes.darkMode
             source = "builtin";
-            builtin = "Noctalia";    # V4 "Noctalia (default)"
+            builtin = "Noctalia"; # V4 "Noctalia (default)"
             templates = {
               enable_builtin_templates = true;
-              builtin_ids = [ "gtk" ];  # GTK 应用跟随主题（V4 templates.activeTemplates）
+              builtin_ids = [ "gtk" ]; # GTK 应用跟随主题（V4 templates.activeTemplates）
             };
           };
 
           wallpaper = {
-            enabled = lib.mkDefault true;   # V4 disableWallpaper=false
-            fill_mode = "crop";             # V4 wallpaper.fillMode
+            enabled = lib.mkDefault true; # V4 disableWallpaper=false
+            fill_mode = "crop"; # V4 wallpaper.fillMode
           };
 
           desktop_widgets = {
-            enabled = lib.mkDefault true;   # V4 disableDesktopWidgets=false
+            enabled = lib.mkDefault true; # V4 disableDesktopWidgets=false
           };
 
           # ── Dock：关掉 ────────────────────────────────────────────────────
@@ -427,7 +427,7 @@ in
           dock = {
             enabled = false;
             position = "bottom";
-            auto_hide = true;        # V4 displayMode = "auto_hide"
+            auto_hide = true; # V4 displayMode = "auto_hide"
           };
 
           bar.main = {
