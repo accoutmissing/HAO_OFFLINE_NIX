@@ -28,9 +28,14 @@
   services.tlp = {
     enable = true;
     settings = {
-      # 60% 开始充电，80% 停止；阈值需要电池驱动支持，用 tlp-stat -b 实机核对。
-      START_CHARGE_THRESH_BAT0 = 60;
-      STOP_CHARGE_THRESH_BAT0 = 80;
+      # 目标：50% 开始充电、60% 停止。注意本机实测 `tlp-stat -b` 报
+      # "Supported features: none available"，电池驱动不支持阈值，这两项
+      # 目前是空操作（保留以便换电池或 BIOS 开放后再生效）。
+      START_CHARGE_THRESH_BAT0 = 50;
+      STOP_CHARGE_THRESH_BAT0 = 60;
+      # 待机功耗优先（原为 balance_performance）
+      CPU_ENERGY_PERF_POLICY_ON_AC = "power";
+      CPU_ENERGY_PERF_POLICY_ON_BAT = "power";
       # 插电和电池供电时均禁用 USB 自动挂起，避免外接设备/USB 重定向异常。
       USB_AUTOSUSPEND = 0;
       # TLP 默认在电池模式下会打开 WiFi 省电，会加剧 9462 的认证超时/固件
@@ -73,4 +78,52 @@
   modules.desktop.first-run.enable = true;
   modules.desktop.noctalia.enable = true;
   modules.desktop.gaming.enable = true;
+
+  # ── 内网访问放行：只允许 LAN 与 EasyTier 网段 ────────────────────
+  # 服务本身仍监听 0.0.0.0（容器/主机网络各有各的原因），由防火墙
+  # 限制来源；公网保持默认全拒。9001=Penpot，5900=wayvnc，
+  # 8888/9999=Hindsight。
+  networking.firewall.extraCommands = ''
+    for net in 192.168.1.0/24 10.144.144.0/24; do
+      for p in 9001 5900 8888 9999; do
+        iptables -A nixos-fw -p tcp -s "$net" --dport "$p" -j nixos-fw-accept
+      done
+    done
+  '';
+
+  # ── 服务器模式用不到的常驻服务 ───────────────────────────────────
+  # desktop-base 里都是普通赋值，这里必须 mkForce 才能压过。
+  hardware.bluetooth.enable = lib.mkForce false;
+  services.printing.enable = lib.mkForce false;
+  services.fwupd.enable = lib.mkForce false;
+  networking.modemmanager.enable = lib.mkForce false;
+
+  # ── 低电量兜底：电池作 UPS，10% 且未接电时优雅停服务再关机 ────────
+  # 睡眠 target 已全屏蔽，不能指望休眠；这里只做有序停机保护数据。
+  systemd.services.battery-guard = {
+    description = "Low-battery graceful shutdown for lid-closed server";
+    serviceConfig.Type = "oneshot";
+    script = ''
+      cap=$(cat /sys/class/power_supply/BAT0/capacity 2>/dev/null || echo "")
+      online=$(cat /sys/class/power_supply/AC0/online 2>/dev/null || echo "")
+      case "$cap" in ""|*[!0-9]*) exit 0;; esac
+      [ "$online" = "0" ] || exit 0
+      [ "$cap" -le 10 ] || exit 0
+      echo "battery ''${cap}% with AC offline: stopping user services"
+      ${pkgs.util-linux}/bin/runuser -u ${myvars.username} -- \
+        env XDG_RUNTIME_DIR=/run/user/1000 \
+            DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
+        systemctl --user stop penpot hindsight || true
+      sleep 5
+      systemctl poweroff
+    '';
+  };
+  systemd.timers.battery-guard = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "2min";
+      OnUnitActiveSec = "2min";
+      AccuracySec = "30s";
+    };
+  };
 }
