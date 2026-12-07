@@ -2,16 +2,16 @@
 {
   # ── Display Manager（greetd 图形登录） ────────────────────────────
   services.greetd.enable = lib.mkDefault true;
-  # ReGreet 作为 greeter（自动填充 greetd.settings.default_session；
-  # 只开 greetd.enable 不配 greeter 会导致 settings 未定义，eval 报错）
-  services.displayManager.regreet.enable = lib.mkDefault true;
+  # Noctalia Greeter 作为原生 Wayland 登录器（自动填充 greetd.settings.default_session；
+  # 替代旧版 cage + GTK4 ReGreet，消除空闲死锁并统一 Noctalia 视觉体系）
+  services.displayManager.noctalia-greeter.enable = lib.mkDefault true;
   # greetd 崩溃后不自动重启，避免与 Niri session 重启逻辑冲突
   services.greetd.restart = false;
 
-  # greeter 用户需要 video 组权限才能访问 GPU
+  # greeter 用户需要 video/render 组权限以访问 DRM/GBM 设备节点
   users.users.greeter = {
     isSystemUser = true;
-    extraGroups = [ "video" ];
+    extraGroups = [ "video" "render" ];
   };
 
   # ── 显示服务器 ──────────────────────────────────────────────────────

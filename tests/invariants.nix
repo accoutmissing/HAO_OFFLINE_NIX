@@ -181,6 +181,13 @@ let
           msg = "Noctalia must disable empty dock and start immediately without blocking sleep loop";
         }
         {
+          id = "${name}:noctalia-greeter-unified";
+          ok = (cfg.services.displayManager.noctalia-greeter.enable or false)
+            && !(cfg.services.displayManager.regreet.enable or false)
+            && lib.hasInfix "noctalia-greeter-session" (cfg.services.greetd.settings.default_session.command or "");
+          msg = "Desktop host must use noctalia-greeter (not cage/regreet)";
+        }
+        {
           id = "${name}:nvtop-non-deprecated";
           ok = builtins.elem "nvtop" sysPkgNames;
           msg = "Desktop host should use top-level pkgs.nvtop instead of deprecated nvtopPackages.*";
@@ -199,6 +206,12 @@ let
   wsl = allHosts.HAO_WSL.config;
 
   specificChecks = [
+    {
+      id = "HAO_OFFLINE:greeter-pinned-to-igpu";
+      ok = (laptop.systemd.services.greetd.environment.WLR_DRM_DEVICES or "")
+        == "/dev/dri/by-path/pci-0000:00:02.0-card";
+      msg = "HAO_OFFLINE greetd must pin WLR_DRM_DEVICES to Intel iGPU (avoid modeset=0 dGPU)";
+    }
     {
       id = "HAO_OFFLINE:pascal-proprietary-580-and-6.18";
       ok = laptop.hardware.nvidia.open == false

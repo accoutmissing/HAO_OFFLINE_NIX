@@ -52,6 +52,11 @@
     __VK_LAYER_NV_optimus = "NVIDIA_only";
   };
 
+  # 笔记本内屏物理直连 Intel UHD 630；锁定登录合成器只打开核显 DRM 节点，
+  # 避免接触服务器档 modeset=0 的 GTX 1060（card0）。
+  systemd.services.greetd.environment.WLR_DRM_DEVICES =
+    "/dev/dri/by-path/pci-0000:00:02.0-card";
+
   # 驱动列表（nvidia 驱动同时处理 NVIDIA 和 Intel）
   services.xserver.videoDrivers = [ "nvidia" ];
 }

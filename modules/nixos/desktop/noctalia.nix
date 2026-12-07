@@ -7,16 +7,6 @@ let
   # 原来为 Qt 6.12 打的两处补丁（quickshellQt612 / noctaliaShellQt612）整段移除，
   # 旧绑定仍引用已不存在 input 会导致 eval 失败。
   noctaliaPkg = inputs.noctalia.packages.${system}.default;
-  # 登录页背景：与 Noctalia 壁纸同源，构建时预模糊并轻微压暗，
-  # 让 ReGreet 的半透明卡片更清晰（GTK 本身不支持实时背景模糊）。
-  greeterWallpaper = pkgs.runCommand "noctalia-greeter-wallpaper.png"
-    {
-      nativeBuildInputs = [ pkgs.imagemagick ];
-    } ''
-    magick ${noctaliaPkg}/share/noctalia/assets/noctalia-wallpaper.png \
-      -resize 2560x1440^ -gravity center -extent 2560x1440 \
-      -blur 0x28 -brightness-contrast -8x0 "$out"
-  '';
 in
 {
   options.modules.desktop = {
@@ -36,97 +26,25 @@ in
     # ── Noctalia 依赖的服务 ─────────────────────────────────────────────
     services.upower.enable = true;
 
-    # ── 登录界面（ReGreet）对齐 Noctalia 锁屏 ──────────────────────────
-    # 背景复用 Noctalia 的壁纸；配色/圆角取自 Noctalia 默认方案
-    # （mSurface/mPrimary/mOutline），让登录页与锁屏观感一致。
-    services.displayManager.regreet = {
-      theme = {
-        name = "adw-gtk3-dark";
-        package = pkgs.adw-gtk3;
-      };
-      font = {
-        name = "Noto Sans CJK SC";
-        size = 15;
+    # ── 登录界面（Noctalia Greeter）原生统一 ─────────────────────────────
+    # greeter.toml 声明式管理默认会话/用户/光标/键盘；
+    # 外观/壁纸同步（sync.toml）通过 passwordlessSyncUsers 与桌面 Noctalia 解耦共存。
+    services.displayManager.noctalia-greeter = {
+      enable = true;
+      passwordlessSyncUsers = [ myvars.username ];
+      cursorTheme = {
+        package = pkgs.bibata-cursors;
+        name = "Bibata-Modern-Ice";
       };
       settings = {
-        # 单用户 + 唯一 Niri 会话：跳过用户名/会话选择，只留密码框。
-        # ReGreet 会沿用 /var/lib/regreet/state.toml 里记录的 admin/Niri。
-        skip_selection = true;
-
-        background = {
-          path = "${greeterWallpaper}";
-          fit = "Cover";
+        session.default = "Niri";
+        user.default = myvars.username;
+        keyboard = {
+          layout = "us";
+          numlock = true;
         };
-        GTK.application_prefer_dark_theme = true;
       };
-      extraCss = ''
-        /* Noctalia 锁屏配色：surface #070722 / primary #fff59b / outline #21215F */
-        window { background-color: #070722; }
-
-        frame.background, frame.background > border {
-          background-color: rgba(7, 7, 34, 0.74);
-          border: 1px solid rgba(33, 33, 95, 0.85);
-          border-radius: 20px;
-          box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
-        }
-
-        label { color: rgba(243, 237, 247, 0.92); }
-
-        /* 按钮内的 label 会覆盖按钮 color，这里按按钮类型单独指定 */
-        button label { color: #f3edf7; }
-        button.suggested-action label { color: #0e0e43; }
-        button.destructive-action label { color: #fd4663; }
-
-        entry, passwordentry {
-          background-color: rgba(17, 17, 45, 0.55);
-          border: 1px solid rgba(33, 33, 95, 0.80);
-          border-radius: 12px;
-          min-height: 40px;
-          padding: 8px 14px;
-          color: #f3edf7;
-          caret-color: #fff59b;
-        }
-        entry:focus-within, passwordentry:focus-within {
-          border: 2px solid #fff59b;
-          box-shadow: 0 0 0 1px rgba(255, 245, 155, 0.30);
-        }
-        entry selection, passwordentry selection {
-          background-color: #fff59b;
-          color: #0e0e43;
-        }
-
-        button, comboboxtext button, button.toggle {
-          background-color: rgba(17, 17, 45, 0.55);
-          border: 1px solid rgba(33, 33, 95, 0.80);
-          border-radius: 12px;
-          min-height: 40px;
-          padding: 8px 18px;
-          color: #f3edf7;
-        }
-        button:hover, comboboxtext button:hover, button.toggle:hover {
-          background-color: rgba(155, 254, 206, 0.12);
-          border-color: rgba(155, 254, 206, 0.40);
-        }
-        button.suggested-action {
-          background-color: #fff59b;
-          border-color: #fff59b;
-          color: #0e0e43;
-          font-weight: 700;
-        }
-        button.suggested-action:hover {
-          background-color: #fffa9f;
-        }
-        button.destructive-action {
-          background-color: rgba(253, 70, 99, 0.14);
-          border-color: rgba(253, 70, 99, 0.55);
-          color: #fd4663;
-        }
-        button.destructive-action:hover {
-          background-color: rgba(253, 70, 99, 0.24);
-        }
-      '';
     };
-
 
     # ── Home Manager 集成 ────────────────────────────────────────────────
     home-manager.users.${myvars.username} = {
