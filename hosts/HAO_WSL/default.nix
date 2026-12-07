@@ -25,7 +25,7 @@
 # 模板使用 instanceIdleTimeout=-1 禁用发行版空闲退出，
 # 并保留保活脚本以及计划任务/启动文件夹作为旧版 WSL 的兼容兜底。
 
-{ pkgs, ... }:
+{ lib, myvars, pkgs, ... }:
 
 {
   imports = [
@@ -85,20 +85,14 @@
   # （WSL 走 mirrored 网络，与 Windows 共享局域网 IP）
   networking.firewall.allowedTCPPorts = [ 1080 8888 9001 9999 ];
 
-  # ── 二进制缓存镜像（与主配置一致，加速下载） ────────────────
+  # 与桌面主机共用 home/linux，保持 allowUnfree 一致，避免共享模块求值失败。
+  nixpkgs.config.allowUnfree = true;
+
+  # ── 二进制缓存镜像（与 vars/default.nix 单一来源对齐，mkForce 去重） ──
   # This host does not import modules/nixos/base/nix.nix, but Home Manager invokes nix-command.
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
-
-  nix.settings.substituters = [
-    "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store"
-    "https://mirrors.ustc.edu.cn/nix-channels/store"
-    "https://cache.nixos.org"
-    "https://nix-community.cachix.org"
-  ];
-  nix.settings.trusted-public-keys = [
-    "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
-    "nix-community.cachix.org-1:4BzitgziQkMCO+4QhMhVA8Wp9T5IhzsaCqPCU3c1gQ8="
-  ];
+  nix.settings.substituters = lib.mkForce myvars.cachixSubstituters;
+  nix.settings.trusted-public-keys = lib.mkForce myvars.cachixTrustedPublicKeys;
 
   # 本主机不导入 modules/nixos/base/nix.nix，所以那边的 weekly GC 也不会生效：
   # 实测这台机器上 nix-gc.timer 根本不存在，store 只增不减（2026-11 已是 34 GiB）。

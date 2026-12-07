@@ -223,10 +223,26 @@
             bash ${./tests/installer-downloads.sh} ${./installer/scripts/hao-installer.sh}
             touch "$out"
           '';
-        installer-vm = import ./tests/installer-vm.nix {
+        invariants = import ./tests/invariants.nix {
+          inherit lib pkgs myvars;
+          configurations = self.nixosConfigurations;
+        };
+      };
+
+      # ── 重型 VM 集成测试与批量 CI 求值入口（与快速 nix flake check 解耦） ──
+      legacyPackages.${system} = {
+        vmTests.installer-vm = import ./tests/installer-vm.nix {
           inherit lib pkgs;
           disko = inputs.disko.packages.${system}.disko;
           installerConfig = haoInstaller.config;
+        };
+        ciClosureDrvPaths = {
+          desktop = self.nixosConfigurations.HAO_DESKTOP.config.system.build.toplevel.drvPath;
+          laptop = self.nixosConfigurations.HAO_OFFLINE.config.system.build.toplevel.drvPath;
+          wsl = self.nixosConfigurations.HAO_WSL.config.system.build.toplevel.drvPath;
+          iso = self.packages.${system}.hao-installer-iso.drvPath;
+          offlineDesktopIso = self.packages.${system}.hao-installer-offline-desktop-iso.drvPath;
+          offlineLaptopIso = self.packages.${system}.hao-installer-offline-laptop-iso.drvPath;
         };
       };
     };

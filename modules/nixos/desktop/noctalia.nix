@@ -140,9 +140,9 @@ in
       # ⚠／存在用户配置时 niri 不会合并默认键位，必须自带完整键位：
       # 终端/关窗/焦点/工作区/退出缺一不可，否则登录后无法操作
       xdg.configFile."niri/config.kdl".text = ''
-        // 等网络可用再启动：Noctalia 的天气请求在开机网络未就绪时会永久挂起
-        // 且不再重试，导致天气组件空白，直到手动重启 shell。
-        spawn-at-startup "sh" "-c" "for i in $(seq 1 30); do getent hosts api.open-meteo.com >/dev/null 2>&1 && break; sleep 1; done; exec noctalia"
+        // 立即拉起 Noctalia（离线 0s 阻塞）；若开机瞬间 DNS 尚未就绪，后台异步等待并在联网后刷新一次配置。
+        spawn-at-startup "noctalia"
+        spawn-at-startup "sh" "-c" "getent hosts api.open-meteo.com >/dev/null 2>&1 && exit 0; for _ in $(seq 1 30); do sleep 1; if getent hosts api.open-meteo.com >/dev/null 2>&1; then noctalia msg config-reload >/dev/null 2>&1 || true; exit 0; fi; done"
         spawn-at-startup "swayidle" "-w" "timeout" "300" "noctalia msg session lock" "before-sleep" "noctalia msg session lock"
 
         prefer-no-csd

@@ -12,7 +12,7 @@
   };
 
   boot.loader.efi.canTouchEfiVariables = lib.mkDefault true; # VM 测试时 override 为 false
-  boot.loader.timeout = lib.mkDefault 8;
+  boot.loader.timeout = lib.mkDefault 2;
 
   # ── tmpfs on /tmp（减少 NVMe 写入） ──────────────────────────────
   boot.tmp.useTmpfs = true;

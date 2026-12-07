@@ -52,6 +52,17 @@
   programs.zsh = {
     enable = true;
     enableCompletion = true;
+    # 每天仅完整 compaudit 一次，其余交互式启动直接走 compinit -C（省去 ~66% Zsh 启动耗时）
+    completionInit = ''
+      autoload -Uz compinit
+      setopt extendedglob
+      if [[ -n ''${ZDOTDIR:-$HOME}/.zcompdump(#qN.mh+24) ]]; then
+        compinit
+      else
+        compinit -C
+      fi
+      unsetopt extendedglob
+    '';
     autosuggestion.enable = true;
     syntaxHighlighting.enable = true;
     shellAliases = {

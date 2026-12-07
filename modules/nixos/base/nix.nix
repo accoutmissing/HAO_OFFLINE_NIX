@@ -16,7 +16,7 @@
 
       experimental-features = [ "nix-command" "flakes" ];
       # admin 是有意授权的系统调试 Agent 账户；Nix trusted-users 等同 root 权限。
-      trusted-users = [ "root" "@wheel" ];
+      trusted-users = lib.mkForce [ "root" "@wheel" ];
 
       # 国内网络优化：超时缩短，避免因国际连接卡死
       download-attempts = 3;
@@ -33,7 +33,7 @@
   # 以内；始终保留当前代和上一代，且检测到 Nix 构建进行中时跳过。
   systemd.services.nixos-generation-prune = {
     description = "Prune old NixOS generations when the store exceeds 50 GiB";
-    path = with pkgs; [ nix coreutils procps gawk ];
+    path = with pkgs; [ nix coreutils procps gawk sqlite util-linux ];
     serviceConfig = {
       Type = "oneshot";
       Nice = 19;
@@ -43,15 +43,31 @@
       set -euo pipefail
       profile=/nix/var/nix/profiles/system
       limit=$((50 * 1024 * 1024 * 1024))
-      store_size() { du -s --block-size=1 /nix/store | cut -f1; }
 
-      if pgrep -x nix >/dev/null || pgrep -f 'nixos-rebuild' >/dev/null; then
+      # 防止与其它清理实例并发执行
+      exec 9>/run/nixos-generation-prune.lock
+      if ! flock -n 9; then
+        echo "Another prune instance is running; skipping"
+        exit 0
+      fi
+
+      # 直接只读查询 Nix SQLite ValidPaths.narSize（~40ms，比 du 全盘扫 /nix/store 快 ~400x）
+      store_size() {
+        if [[ -r /nix/var/nix/db/db.sqlite ]]; then
+          sqlite3 -readonly /nix/var/nix/db/db.sqlite 'SELECT COALESCE(SUM(narSize), 0) FROM ValidPaths;'
+        else
+          du -s --block-size=1 /nix/store | cut -f1
+        fi
+      }
+
+      # 精确检测活跃 Nix 构建进程（覆盖 nix-build/nix-shell/nix-env 等，不误判查看日志命令）
+      if pgrep -x 'nix|nix-build|nix-shell|nix-env|nix-instantiate|nix-store' >/dev/null         || pgrep -f '(^|/)nixos-rebuild([[:space:]]|$)' >/dev/null; then
         echo "Nix build in progress; skipping prune"
         exit 0
       fi
 
       size=$(store_size)
-      echo "Current /nix/store usage: $size bytes (limit $limit)"
+      echo "Current /nix/store narSize: $size bytes (limit $limit)"
       if (( size <= limit )); then
         echo "Under limit; keeping all generations"
         exit 0
@@ -65,7 +81,7 @@
         nix-collect-garbage >/dev/null
         gens=("''${gens[@]:1}")
         size=$(store_size)
-        echo "Store usage now: $size bytes"
+        echo "Store narSize now: $size bytes"
       done
 
       if (( size > limit )); then

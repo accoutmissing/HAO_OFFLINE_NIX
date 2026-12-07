@@ -74,20 +74,15 @@ jobs:
           nix build --no-link --no-write-lock-file
           .#checks.x86_64-linux.formatting
           .#checks.x86_64-linux.desktop-support
+          .#checks.x86_64-linux.invariants
           .#checks.x86_64-linux.installer-failure-handling
           .#checks.x86_64-linux.installer-downloads
 
       # 验证三台主机的系统闭包能完整求值（只 eval 不构建，比 nix build 轻）
       # 两台主机的硬件配置均在仓库中，安装和远程重建使用相同来源。
-      - run: nix eval --no-write-lock-file .#nixosConfigurations.HAO_DESKTOP.config.system.build.toplevel.drvPath
-      - run: nix eval --no-write-lock-file .#nixosConfigurations.HAO_OFFLINE.config.system.build.toplevel.drvPath
-      - run: nix eval --no-write-lock-file .#nixosConfigurations.HAO_WSL.config.system.build.toplevel.drvPath
-      - run: nix eval --no-write-lock-file .#packages.x86_64-linux.hao-installer-iso.drvPath
-      # 两个离线安装镜像的 ISO 闭包同样要能求值：它们的 bundle 把全部输入写进
-      # storeContents，锁文件里任何一个输入失效都会在这里先炸，而不是等到两天后
-      # 的离线构建流水线才发现。
-      - run: nix eval --no-write-lock-file .#packages.x86_64-linux.hao-installer-offline-desktop-iso.drvPath
-      - run: nix eval --no-write-lock-file .#packages.x86_64-linux.hao-installer-offline-laptop-iso.drvPath
+      # 单次纯求值覆盖 3 台主机 + 3 个 ISO 闭包，共享内存 AST/eval cache（替代 6 次冷启）
+      - name: Evaluate all host and ISO closures (batched)
+        run: nix eval --no-write-lock-file --json .#legacyPackages.x86_64-linux.ciClosureDrvPaths
 
       # GTX 1060 uses the legacy branch; validate it against the locked kernel.
       - run: nix build --no-link --no-write-lock-file .#nixosConfigurations.HAO_OFFLINE.config.hardware.nvidia.package.mod
@@ -112,6 +107,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          nix build --no-link --no-write-lock-file .#checks.x86_64-linux.installer-vm ||
+          nix build --no-link --no-write-lock-file .#legacyPackages.x86_64-linux.vmTests.installer-vm ||
             { echo "VM test failed once (QEMU may have been killed); retrying..."; \
-              nix build --no-link --no-write-lock-file .#checks.x86_64-linux.installer-vm; }
+              nix build --no-link --no-write-lock-file .#legacyPackages.x86_64-linux.vmTests.installer-vm; }

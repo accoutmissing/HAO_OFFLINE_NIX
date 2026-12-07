@@ -102,8 +102,8 @@ in
       "flakes"
     ];
     accept-flake-config = true;
-    substituters = (import ../vars { }).cachixSubstituters;
-    trusted-public-keys = (import ../vars { }).cachixTrustedPublicKeys;
+    substituters = lib.mkForce (import ../vars { }).cachixSubstituters;
+    trusted-public-keys = lib.mkForce (import ../vars { }).cachixTrustedPublicKeys;
     connect-timeout = 5;
     download-attempts = 2;
   };

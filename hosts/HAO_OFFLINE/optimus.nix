@@ -7,7 +7,7 @@
 {
   # ── 系统包 ──────────────────────────────────────────────────────────
   environment.systemPackages = with pkgs; [
-    nvtopPackages.full # GPU 监控（Intel + NVIDIA；nvtop 顶层别名已移除）
+    nvtop # GPU 监控（支持 Intel + NVIDIA 全系 GPU）
     # nvidia-offload 由 hardware.nvidia.prime.offload 内置提供
     # nvidia-prime 独立包已在 nixos-unstable 中移除
   ];

@@ -6,7 +6,7 @@
 
 {
   environment.systemPackages = with pkgs; [
-    nvtopPackages.nvidia # GPU 监控（nvtop 顶层别名已移除，需用 nvtopPackages.*）
+    nvtop # GPU 监控（支持全系 GPU）
     # nvidia-prime 包已在 nixos-unstable 中移除，prime-run 由
     # hardware.nvidia.prime.offload.enableOffloadCmd 内置提供
   ];
