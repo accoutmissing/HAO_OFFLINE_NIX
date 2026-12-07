@@ -19,16 +19,14 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # 桌面壳层
+    # 桌面壳层（保留上游自带 nixpkgs 锁，直接命中 noctalia.cachix.org 预编译缓存）
     noctalia = {
       url = "github:noctalia-dev/noctalia/v5.6.0";
-      inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # 终端 AI 编码 Agent（源码构建，HM/NixOS 模块）
+    # 终端 AI 编码 Agent（保留上游自带 nixpkgs 锁，避免工具链随滚动源破坏构建）
     oh-my-pi = {
       url = "github:can1357/oh-my-pi/v19.4.5";
-      inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # 格式化工具集
@@ -233,16 +231,16 @@
       };
     };
 
-  # ── Nix 配置 ──────────────────────────────────────────────────────
+  # ── Nix 配置（与 vars/default.nix 保持一致，供首次引导/ISO 构建使用） ──
   nixConfig = {
-    extra-substituters = [
+    substituters = [
       "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store"
       "https://mirrors.ustc.edu.cn/nix-channels/store"
       "https://cache.nixos.org"
       "https://nix-community.cachix.org"
       "https://noctalia.cachix.org"
     ];
-    extra-trusted-public-keys = [
+    trusted-public-keys = [
       "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
       "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="

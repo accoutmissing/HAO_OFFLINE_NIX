@@ -15,7 +15,10 @@
   # ── 主机身份 ────────────────────────────────────────────────────────
   networking.hostName = myvars.hostname;
 
-  # ── Intel CPU（Coffee Lake i7-8750H） ──────────────────────────────
+  # ── Intel CPU（Coffee Lake i7-8750H）与内核版本锁定 ─────────────────
+  # 显式固定 6.18 LTS 内核：满足 6.14+ NTSYNC 需求，同时避免 nixpkgs 切换默认内核
+  # 时与 GTX 1060（Pascal）闭源 legacy_580 驱动产生编译/兼容风险。
+  boot.kernelPackages = pkgs.linuxPackages_6_18;
   boot.kernelModules = [ "kvm_intel" ];
 
   environment.systemPackages = with pkgs; [
