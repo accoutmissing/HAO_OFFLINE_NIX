@@ -7,21 +7,21 @@
 | 类别 | 内容 |
 |------|------|
 | 🖥️ 主机 | HAO_OFFLINE（笔记本 i7-8750H + GTX 1060）/ HAO_DESKTOP（台式机 i5-13600KF + RTX 4070S）/ HAO_WSL（Windows WSL2） |
-| 🪟 桌面 | Niri（滚动平铺 Wayland）+ Noctalia 壳层（bar/dock/启动器/锁屏）+ ReGreet 图形登录 |
+| 🪟 桌面 | Niri（滚动平铺 Wayland，原生模糊/圆角）+ Noctalia v5.6 壳层（悬浮胶囊 bar/启动器/锁屏，默认关空 dock）+ Noctalia Greeter 原生图形登录 |
 | 💿 安装 | 中文全屏向导 + 按机型离线镜像 + 整盘分区；部分安装阶段可重试 |
 | 🔤 中文输入 | Fcitx5 + Rime |
 | 🎨 设计 | GIMP / Inkscape / Krita / Blender 全套 |
 | 🛠️ 开发 | Node.js / Python / pnpm / lazygit / Starship 提示符 |
-| 🤖 原生 AI | Codex / OpenCode / OMP，快捷呼出并保留终端会话 |
+| 🤖 原生 AI | Codex / OpenCode / OMP / DST，快捷呼出并保留 tmux 持久会话（含 Noctalia Luau 状态插件） |
 | 🎮 游戏 | Steam + Lutris + GameMode + MangoHud + Gamescope |
 | 💬 通讯 | QQ / 微信（Linux 原生） |
 | 🖥️ Windows 应用 | KVM/QEMU Windows VM（virt-manager / quickemu，swtpm + OVMF） |
 | 🌐 网络 | EasyTier P2P 组网 + Clash Verge 代理 |
 | 🐳 容器 | Podman（docker 兼容）+ libvirtd KVM |
 | 🔒 安全 | SSH 禁密码、root 登录锁定、root-only 运行时 secrets；wheel 组拥有免密 sudo 和 Nix trusted-user 权限 |
-| 🔄 系统 | Btrfs + zstd 压缩 + zram；桌面主机按 store 容量清理旧系统代，WSL 单独配置 GC |
-| 🇨🇳 国内优化 | 清华/中科大镜像 + 超时优化 |
-| 🔧 CI | GitHub Actions：格式/脚本/求值等快速检查始终运行；安装器 VM 测试仅安装器相关改动触发 |
+| 🔄 系统 | Linux 6.18 LTS 显式锁定 + Btrfs zstd 压缩 + zram；桌面主机基于 SQLite + flock 按 50 GiB 容量回收旧代，WSL 单独配置 weekly GC |
+| 🇨🇳 国内优化 | 清华/中科大镜像全主机前置去重 + 超时与开机等待优化（`timeout=2`，禁用 `wait-online` 阻塞） |
+| 🔧 CI | GitHub Actions：格式/脚本/79 项全主机不变量测试/单次批量求值始终运行；安装器 VM 测试拆出默认 checks，仅相关改动触发 |
 
 每周 `update-flake-lock` 会创建 PR；仓库所有者需在 GitHub 的
 `Settings → Actions → General → Workflow permissions` 启用
@@ -31,8 +31,8 @@
 
 | 主机 | 机型 | 分支 | 说明 |
 |------|------|------|------|
-| **HAO_OFFLINE** | 神舟战神 Z7-KP7Z | main | i7-8750H + GTX 1060，Optimus 按需调用 |
-| **HAO_DESKTOP** | 自组台式机 | main | i5-13600KF + RTX 4070S，独显常开 |
+| **HAO_OFFLINE** | 神舟战神 Z7-KP7Z | main | i7-8750H + GTX 1060（闭源 `legacy_580`，Linux 6.18 LTS），Optimus 按需调用，合盖服务器化（禁休眠，登录合成器锁定 Intel 核显） |
+| **HAO_DESKTOP** | 自组台式机 | main | i5-13600KF + RTX 4070S（`nvidia.open = true`，Linux 6.18 LTS），独显常开 |
 | **HAO_WSL** | Windows WSL2 | main | Penpot + Hindsight 常驻（声明式容器/systemd）；uid 1500 规避 WSL 用户会话缺陷 |
 | **HAO_SERVER** | 家庭服务器 / VPS | — | 独立维护，不属于本仓库的 Flake 输出 |
 
@@ -121,7 +121,8 @@ systemctl status nixos-generation-prune.timer
 ```bash
 cd /etc/nixos
 nix fmt       # treefmt：nixpkgs-fmt / deadnix / statix / shellcheck / shfmt
-nix flake check   # 完整检查，包含安装器 VM 测试
+nix flake check --no-write-lock-file  # 快速检查：formatting / desktop-support / 79 项全主机 invariants / installer 脚本
+nix build --no-link .#legacyPackages.x86_64-linux.vmTests.installer-vm  # 按需单独运行安装器 VM 测试
 nixos-rebuild build --flake .#HAO_OFFLINE  # 构建配置，不切换系统
 ```
 
@@ -130,8 +131,8 @@ CI 分三层，避免基础设施抖动阻塞日常改动：
 | Job | 触发条件 | 内容 |
 |---|---|---|
 | `changes` | 始终 | 根据 diff 判断是否触及安装器相关路径 |
-| `check` | 始终 | formatting、installer 脚本测试、三主机 + 三个 ISO 求值、NVIDIA 模块构建 |
-| `installer-vm` | 仅安装器相关改动 | 完整安装流程 VM 测试；失败自动重试一次 |
+| `check` | 始终 | formatting、desktop-support、invariants（79 项全主机不变量与历史 Bug 回归测试）、installer 脚本测试、单次批量求值（三主机 + 三 ISO）、NVIDIA 模块构建 |
+| `installer-vm` | 仅安装器相关改动 | 构建 `.#legacyPackages.x86_64-linux.vmTests.installer-vm`；失败自动重试一次 |
 
 触发 VM 测试的路径：`installer/**`、`tests/**`、`hosts/**`、`modules/nixos/base/**`、`vars/**`、`flake.nix`、`flake.lock`。只改桌面模块（`modules/nixos/desktop/**`）不会触发 VM 测试。
 
@@ -149,7 +150,7 @@ CI 使用 git 检出，天然不包含 `local.nix`，这就是“特例不进仓
 
 - Steam 已声明安装 GE-Proton；按游戏在「属性 → 兼容性」中选择。日用 Windows 程序可使用 Wine 11。
 - 笔记本的 Gamescope 启动器会为游戏启用 NVIDIA PRIME offload；普通 Steam 游戏可设置启动选项 `nvidia-offload %command%`。桌面仍默认使用核显。
-- Linux 6.14 及以上默认加载 NTSYNC，并允许普通用户访问 `/dev/ntsync`。可设置 `modules.desktop.gaming.ntsync.enable = false;` 重建并重启，比较具体游戏的帧时间；设备存在不代表每个 Wine/Proton 版本都会使用它。
+- 两台桌面主机均显式锁定 `pkgs.linuxPackages_6_18`（既满足 6.14+ NTSYNC 要求，也防止滚动源切换大内核破坏 GTX 1060 `legacy_580` 驱动）；默认加载 NTSYNC 并允许普通用户访问 `/dev/ntsync`。可设置 `modules.desktop.gaming.ntsync.enable = false;` 重建并重启，比较具体游戏的帧时间；设备存在不代表每个 Wine/Proton 版本都会使用它。
 - virt-manager 默认连接系统 libvirt；宿主机关机时向 VM 发送关机请求，下次开机不恢复上次会话。单独标记为 autostart 的 VM 仍会自动启动。
 - 已定义的 libvirt `default` NAT 网络会自动启动；没有定义时服务会跳过，可在 virt-manager 中创建所需网络。
 - 笔记本提供 `/var/lib/ovmf/OVMF_CODE.fd`、`OVMF_VARS.fd` 和 `OVMF_VARS.ms.fd`。CODE 是只读固件，VARS 是只读模板，libvirt 应为每台 VM 创建独立的可写 NVRAM；微软密钥模板还需配合 VM 的 Secure Boot 和 TPM 设置。
@@ -162,8 +163,8 @@ CI 使用 git 检出，天然不包含 `local.nix`，这就是“特例不进仓
 
 - 按 `Win + Shift + Ctrl + A` 呼出或隐藏顶部浮动的 Agent 窗口；再次打开会保留之前的会话。
 - 按 `Win + 空格` 搜索 **HAO AI** 也可以启动。
-- 无已保存的有效选择时默认使用 OpenCode；运行 `ai-pick` 可临时选择 Codex、OpenCode 或 OMP。
-- 运行 `hao-agent --current` 查看当前选择，或运行 `hao-agent --set omp` 修改默认 Agent；支持值为 `codex`、`opencode`、`omp`。
+- 首次激活由 Home Manager 自动播种默认 Agent 为 `dst`（dsh-tui 启动器），无有效配置时回退 OpenCode；运行 `ai-pick` 可临时选择 Codex、OpenCode、OMP 或 DST。
+- 运行 `hao-agent --current` 查看当前选择，或运行 `hao-agent --set omp` 修改默认 Agent；支持值为 `codex`、`opencode`、`omp`、`dst`。
 
 第一次使用某个 Agent 时，在终端完成它自己的登录：
 
@@ -174,7 +175,7 @@ opencode auth login
 ```
 
 各 CLI 的登录与命令确认行为取决于其版本及用户配置；请勿将凭据提交到仓库或写入 Nix 表达式。权限提示不能替代系统隔离。
-`omp` 由 oh-my-pi 的 Flake 源码构建，输入由 `flake.lock` 固定；项目还启用了上游 Home Manager 模块。需要更新时执行 `nix flake update oh-my-pi`，检查锁文件与变更后重新构建；源码构建可能耗时较长。
+`omp` 与 `noctalia` 均在 `flake.nix` 中锁定版本 tag 且保留各自上游 `nixpkgs` 锁（不 `follows` 根 `nixpkgs`），避免每周更新根 `nixpkgs` 时反复重编 `omp` 或触发上游库兼容冲突。需要更新时执行 `nix flake update oh-my-pi` 或调整 tag 后运行 `nix flake lock`，检查锁文件与变更后重新构建。
 
 当前配置允许 wheel 组免密 sudo，且将 `@wheel` 列为 Nix trusted-users；以该组用户身份运行的 Agent 可能获得系统级权限。`admin` 账户及其 SSH 密钥应按 root 权限保护，运行前请检查各 Agent 的权限设置。
 
@@ -185,7 +186,8 @@ opencode auth login
 | [📖 安装入门指南](./INSTALL_GUIDE.md) | 零基础手把手安装教程（桌面 + 服务器） |
 | [NixOS 官方文档](https://nixos.org/manual/nixos/stable/) | 权威参考 |
 | [nixos-and-flakes-book](https://github.com/ryan4yin/nixos-and-flakes-book) | 中文 Flakes 入门书 |
-| [Noctalia](https://noctalia.dev) | 桌面壳层 |
+| [Noctalia](https://noctalia.dev) | 桌面壳层（v5 原生二进制） |
+| [Noctalia Greeter](https://noctalia.dev/greeter) | 原生 Wayland 登录界面（支持免密外观同步） |
 | [Niri](https://github.com/niri-wm/niri) | 滚动平铺 Wayland 合成器 |
 | [disko](https://github.com/nix-community/disko) | 声明式分区工具 |
 | [EasyTier](https://github.com/EasyTier/EasyTier) | P2P 组网 |
