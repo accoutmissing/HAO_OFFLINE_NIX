@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Exercise installer parent resolution using fake devices and sysfs."""
-import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
-script = (Path(__file__).resolve().parents[1] / 'installer/scripts/hao-installer.sh').read_text()
+script_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / 'installer/scripts/hao-installer.sh'
+script = script_path.read_text()
 function = script.split('resolve_parent_disk() {', 1)[1].split('\ndetect_boot_disk() {', 1)[0]
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)

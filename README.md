@@ -21,7 +21,7 @@
 | 🔒 安全 | SSH 禁密码、root 登录锁定、root-only 运行时 secrets；wheel 组拥有免密 sudo 和 Nix trusted-user 权限 |
 | 🔄 系统 | Linux 6.18 LTS 显式锁定 + Btrfs zstd 压缩 + zram；桌面主机基于 SQLite + flock 按 50 GiB 容量回收旧代，WSL 单独配置 weekly GC |
 | 🇨🇳 国内优化 | 清华/中科大镜像全主机前置去重 + 超时与开机等待优化（`timeout=2`，禁用 `wait-online` 阻塞） |
-| 🔧 CI | GitHub Actions：格式/脚本/79 项全主机不变量测试/单次批量求值始终运行；安装器 VM 测试拆出默认 checks，仅相关改动触发 |
+| 🔧 CI | GitHub Actions：格式/脚本/100 项全主机不变量测试/单次批量求值始终运行；安装器 VM 测试拆出默认 checks，仅相关改动触发 |
 
 每周 `update-flake-lock` 会创建 PR；仓库所有者需在 GitHub 的
 `Settings → Actions → General → Workflow permissions` 启用
@@ -121,7 +121,7 @@ systemctl status nixos-generation-prune.timer
 ```bash
 cd /etc/nixos
 nix fmt       # treefmt：nixpkgs-fmt / deadnix / statix / shellcheck / shfmt
-nix flake check --no-write-lock-file  # 快速检查：formatting / desktop-support / 79 项全主机 invariants / installer 脚本
+nix flake check --no-write-lock-file  # 快速检查：formatting / desktop-support / 100 项全主机 invariants / installer 脚本
 nix build --no-link .#legacyPackages.x86_64-linux.vmTests.installer-vm  # 按需单独运行安装器 VM 测试
 nixos-rebuild build --flake .#HAO_OFFLINE  # 构建配置，不切换系统
 ```
@@ -131,7 +131,7 @@ CI 分三层，避免基础设施抖动阻塞日常改动：
 | Job | 触发条件 | 内容 |
 |---|---|---|
 | `changes` | 始终 | 根据 diff 判断是否触及安装器相关路径 |
-| `check` | 始终 | formatting、desktop-support、invariants（79 项全主机不变量与历史 Bug 回归测试）、installer 脚本测试、单次批量求值（三主机 + 三 ISO）、NVIDIA 模块构建 |
+| `check` | 始终 | formatting、desktop-support、invariants（100 项全主机不变量与历史 Bug 回归测试）、installer 脚本测试、单次批量求值（三主机 + 三 ISO）、NVIDIA 模块构建 |
 | `installer-vm` | 仅安装器相关改动 | 构建 `.#legacyPackages.x86_64-linux.vmTests.installer-vm`；失败自动重试一次 |
 
 触发 VM 测试的路径：`installer/**`、`tests/**`、`hosts/**`、`modules/nixos/base/**`、`vars/**`、`flake.nix`、`flake.lock`。只改桌面模块（`modules/nixos/desktop/**`）不会触发 VM 测试。

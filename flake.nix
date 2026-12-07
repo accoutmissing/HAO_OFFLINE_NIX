@@ -223,9 +223,16 @@
             bash ${./tests/installer-downloads.sh} ${./installer/scripts/hao-installer.sh}
             touch "$out"
           '';
+        installer-ventoy = pkgs.runCommand "installer-ventoy"
+          { nativeBuildInputs = [ pkgs.python3 pkgs.bash ]; }
+          ''
+            python3 ${./tests/test-ventoy-parent.py} ${./installer/scripts/hao-installer.sh}
+            touch "$out"
+          '';
         invariants = import ./tests/invariants.nix {
           inherit lib pkgs myvars;
           configurations = self.nixosConfigurations;
+          flakeCheckNames = builtins.attrNames self.checks.${system};
         };
       };
 

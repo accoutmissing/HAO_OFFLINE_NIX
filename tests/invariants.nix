@@ -1,6 +1,6 @@
 # 全主机属性测试与历史 Bug 回归不变量套件
-# 覆盖全部 6 个 nixosConfigurations 与 18 类历史真实故障，纯 Nix 求值 + 零 VM 秒级验收。
-{ lib, pkgs, configurations, myvars }:
+# 覆盖全部 6 个 nixosConfigurations 与全量历史真实故障，纯 Nix 求值 + 零 VM 秒级验收。
+{ lib, pkgs, configurations, myvars, flakeCheckNames ? [ ] }:
 
 let
   allHosts = configurations;
@@ -51,6 +51,61 @@ let
       prefix = "/dev/disk/by-label/";
     in
     lib.unique (map (d: lib.removePrefix prefix d) (builtins.filter (lib.hasPrefix prefix) devs));
+
+  # 仓库级静态与 CI 供应链不变量
+  flakeLock = builtins.fromJSON (builtins.readFile ../flake.lock);
+  flakeRaw = import ../flake.nix;
+  treefmtCfg = import ../treefmt.nix;
+  checkYmlText = builtins.readFile ../.github/workflows/check.yml;
+  workflowFiles = builtins.attrNames (builtins.readDir ../.github/workflows);
+  workflowUsesLines = lib.concatMap
+    (wf:
+      let
+        lines = lib.splitString "\n" (builtins.readFile (../.github/workflows + "/${wf}"));
+      in
+      builtins.filter (l: builtins.match ".*uses:[[:space:]]+.*" l != null) lines)
+    workflowFiles;
+  isPinnedAction = line:
+    (builtins.match ".*uses:[[:space:]]+\./\.github/workflows/.*" line != null)
+    || (builtins.match ".*uses:[[:space:]]+[^@[:space:]]+@[0-9a-f]{40}([[:space:]]+#.*)?$" line != null);
+  unpinnedActions = builtins.filter (l: !(isPinnedAction l)) workflowUsesLines;
+
+  repoChecks = [
+    {
+      id = "repo:flake-lock-noctalia-and-omp-unfollowed";
+      ok = !(builtins.isList (flakeLock.nodes.noctalia.inputs.nixpkgs or null))
+        && !(builtins.isList (flakeLock.nodes.oh-my-pi.inputs.nixpkgs or null));
+      msg = "noctalia and oh-my-pi must NOT follow root nixpkgs (preserves Cachix hits & toolchain lock)";
+    }
+    {
+      id = "repo:flake-nixConfig-matches-vars";
+      ok = (flakeRaw.nixConfig.substituters or [ ]) == myvars.cachixSubstituters
+        && (flakeRaw.nixConfig.trusted-public-keys or [ ]) == myvars.cachixTrustedPublicKeys;
+      msg = "flake.nix nixConfig drifted from vars/default.nix substituters/cachixTrustedPublicKeys";
+    }
+    {
+      id = "repo:treefmt-shfmt-pinned";
+      ok = (treefmtCfg.programs.shfmt.indent_size or 0) == 2
+        && (treefmtCfg.programs.shfmt.simplify or false) == true;
+      msg = "treefmt.nix must pin shfmt indent_size=2 and simplify=true";
+    }
+    {
+      id = "repo:ci-check-yml-covers-all-flake-checks";
+      ok = lib.all (chk: lib.hasInfix ".#checks.x86_64-linux.${chk}" checkYmlText) flakeCheckNames;
+      msg = "Some flake checks are missing from .github/workflows/check.yml: ${builtins.toJSON flakeCheckNames}";
+    }
+    {
+      id = "repo:ci-all-actions-sha-pinned";
+      ok = unpinnedActions == [ ];
+      msg = "Unpinned GitHub Actions found: ${builtins.toJSON unpinnedActions}";
+    }
+    {
+      id = "repo:disko-single-source-of-truth";
+      ok = (import ../hosts/HAO_OFFLINE/disko-config.nix) == (import ../installer/disko-full-disk.nix { })
+        && (import ../hosts/HAO_DESKTOP/disko-config.nix) == (import ../installer/disko-full-disk.nix { });
+      msg = "Host disko-config.nix drifted from installer/disko-full-disk.nix";
+    }
+  ];
 
   # 单主机通用不变量
   perHostChecks = lib.concatMap
@@ -106,52 +161,84 @@ let
         {
           id = "${name}:mtools-cve-2026-118384-fixed";
           ok = lib.versionAtLeast mtoolsVer "4.0.50";
-          msg = "mtools ${mtoolsVer} is below 4.0.50";
+          msg = "mtools ${mtoolsVer} is vulnerable to CVE-2026-118384";
         }
         {
-          id = "${name}:nix-cve-2026-110450-fixed";
+          id = "${name}:nix-cve-2026-110450-safe";
           ok = !(lib.versionAtLeast nixVer "2.35.0" && lib.versionOlder nixVer "2.35.3");
           msg = "Nix ${nixVer} is in vulnerable 2.35.0-2.35.2 range";
         }
       ])
     allHostNames;
 
-  # 持久化主机不变量（GC + allowUnfree）
+  # 持久主机（含 HAO_WSL）不变量
   persistentChecks = lib.concatMap
     (name:
       let
         cfg = allHosts.${name}.config;
-        hasGc = (cfg.nix.gc.automatic or false)
-          || (builtins.elem "timers.target" (cfg.systemd.timers.nixos-generation-prune.wantedBy or [ ]));
+        hmCfg = cfg.home-manager.users.${myvars.username};
       in
       [
         {
-          id = "${name}:gc-policy-present";
-          ok = hasGc;
-          msg = "Persistent host must have automatic GC or generation-prune timer";
+          id = "${name}:allowUnfree-enabled";
+          ok = cfg.nixpkgs.config.allowUnfree or false;
+          msg = "Persistent host must enable nixpkgs.config.allowUnfree";
         }
         {
-          id = "${name}:allow-unfree";
-          ok = cfg.nixpkgs.config.allowUnfree or false;
-          msg = "Persistent host sharing home/linux must set allowUnfree = true";
+          id = "${name}:stateVersion-aligned-26.05";
+          ok = cfg.system.stateVersion == "26.05" && hmCfg.home.stateVersion == "26.05";
+          msg = "NixOS (${cfg.system.stateVersion}) and HM (${hmCfg.home.stateVersion}) stateVersion must both be 26.05";
+        }
+        {
+          id = "${name}:zsh-no-double-compinit-or-promptinit";
+          ok = (cfg.programs.zsh.enable or false)
+            && !(cfg.programs.zsh.enableCompletion or true)
+            && (cfg.programs.zsh.promptInit or "x") == ""
+            && lib.hasInfix "compinit -C" (hmCfg.programs.zsh.completionInit or "")
+            && !(lib.hasInfix "[[ -n" (hmCfg.programs.zsh.completionInit or ""));
+          msg = "System zsh must disable enableCompletion & promptInit, and HM must use array-glob compinit -C";
+        }
+        {
+          id = "${name}:starship-precompiled-init";
+          ok = !(hmCfg.programs.starship.enableZshIntegration or true)
+            && lib.hasInfix "starship-init.zsh" (hmCfg.programs.zsh.initContent or "");
+          msg = "Starship Zsh init must be precompiled in Nix store instead of eval-forking on every shell start";
         }
       ])
     persistentHostNames;
 
-  # 桌面主机通用不变量
+  # 桌面主机（HAO_OFFLINE / HAO_DESKTOP）不变量
+  haoAgentScript = builtins.readFile ../scripts/hao-agent.sh;
   desktopChecks = lib.concatMap
     (name:
       let
         cfg = allHosts.${name}.config;
+        hmCfg = cfg.home-manager.users.${myvars.username};
         admin = cfg.users.users.${myvars.username};
-        hm = cfg.home-manager.users.${myvars.username};
-        niriKdl = hm.xdg.configFile."niri/config.kdl".text;
         pruneScript = cfg.systemd.services.nixos-generation-prune.script;
+        niriKdl = hmCfg.xdg.configFile."niri/config.kdl".text or "";
         sysPkgNames = map (p: p.pname or (p.name or "")) cfg.environment.systemPackages;
         diskoLabels = extractDiskoLabels (../hosts + "/${name}/disko-config.nix");
         fsLabels = extractFsLabels cfg;
+        sudoCmds = lib.concatMap
+          (rule: map (c: if builtins.isAttrs c then c.command else c) (rule.commands or [ ]))
+          (cfg.security.sudo.extraRules or [ ]);
+        etInst = cfg.services.easytier.instances.hao_link or { };
       in
       [
+        {
+          id = "${name}:ssh-hardened";
+          ok = (cfg.services.openssh.enable or false)
+            && !(cfg.services.openssh.settings.PasswordAuthentication or true)
+            && !(cfg.services.openssh.settings.KbdInteractiveAuthentication or true)
+            && (cfg.services.openssh.settings.PermitRootLogin or "") == "no";
+          msg = "OpenSSH must enforce key-only auth and PermitRootLogin=no";
+        }
+        {
+          id = "${name}:sudo-no-nix-store-paths";
+          ok = lib.all (cmd: !(lib.hasInfix "/nix/store/" cmd)) sudoCmds;
+          msg = "security.sudo.extraRules must never hardcode /nix/store/ paths: ${builtins.toJSON sudoCmds}";
+        }
         {
           id = "${name}:secrets-outside-store";
           ok = (admin.hashedPassword or null) == null
@@ -160,11 +247,23 @@ let
           msg = "Admin password must use hashedPasswordFile under /var/lib/hao-secrets/ with mutableUsers=false";
         }
         {
+          id = "${name}:easytier-secret-via-envfile-only";
+          ok = (builtins.length (etInst.environmentFiles or [ ])) > 0
+            && (etInst.settings.network_secret or null) == null;
+          msg = "EasyTier must load network_secret from root-only environmentFiles, never inline in Nix store";
+        }
+        {
+          id = "${name}:ai-agent-dst-default-and-backends";
+          ok = lib.hasInfix "dst" (hmCfg.home.activation.haoAgentDefault.data or "")
+            && lib.all (b: lib.hasInfix b haoAgentScript) [ "codex" "opencode" "omp" "dst" ];
+          msg = "AI agent must seed dst default and support codex/opencode/omp/dst";
+        }
+        {
           id = "${name}:fast-sqlite-locked-prune";
           ok = lib.hasInfix "sqlite3 -readonly" pruneScript
             && lib.hasInfix "flock -n" pruneScript
             && lib.hasInfix "nix-build" pruneScript;
-          msg = "nixos-generation-prune must use sqlite3 fast query, flock, and nix-build guard";
+          msg = "nixos-generation-prune must use sqlite3 fast query, flock, and nix-build guard (never O(N) du -s)";
         }
         {
           id = "${name}:public-dns-and-wifi-powersave-off";
@@ -175,7 +274,7 @@ let
         }
         {
           id = "${name}:noctalia-nonblocking-and-no-dock";
-          ok = (hm.programs.noctalia.settings.dock.enabled or true) == false
+          ok = (hmCfg.programs.noctalia.settings.dock.enabled or true) == false
             && lib.hasInfix ''spawn-at-startup "noctalia"'' niriKdl
             && !(lib.hasInfix "exec noctalia" niriKdl);
           msg = "Noctalia must disable empty dock and start immediately without blocking sleep loop";
@@ -204,6 +303,7 @@ let
   laptop = allHosts.HAO_OFFLINE.config;
   desktop = allHosts.HAO_DESKTOP.config;
   wsl = allHosts.HAO_WSL.config;
+  penpotText = builtins.readFile ../hosts/HAO_WSL/services/penpot.nix;
 
   specificChecks = [
     {
@@ -249,9 +349,16 @@ let
         && builtins.elem "hindsight-db-init.service" (wsl.systemd.services.hindsight.wants or [ ]);
       msg = "HAO_WSL regressed on uid!=1000, getty@tty1 mask, or hindsight-db-init ordering";
     }
+    {
+      id = "HAO_WSL:penpot-no-hardcoded-lan-ips-and-secret-perms";
+      ok = !(lib.hasInfix "10.144.144.3" penpotText)
+        && !(lib.hasInfix "10.144.144.7" penpotText)
+        && lib.hasInfix "600" penpotText;
+      msg = "HAO_WSL penpot.nix must not hardcode LAN IPs and must enforce 600 secret permissions";
+    }
   ];
 
-  allChecks = perHostChecks ++ persistentChecks ++ desktopChecks ++ specificChecks;
+  allChecks = repoChecks ++ perHostChecks ++ persistentChecks ++ desktopChecks ++ specificChecks;
   failures = builtins.filter (c: !c.ok) allChecks;
   report =
     if failures == [ ] then

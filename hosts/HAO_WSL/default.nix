@@ -63,7 +63,11 @@
     extraGroups = [ "wheel" "docker" ];
     shell = pkgs.zsh;
   };
-  programs.zsh.enable = true;
+  programs.zsh = {
+    enable = true;
+    enableCompletion = false;
+    promptInit = "";
+  };
 
   # ── 常用工具 ────────────────────────────────────────────────
   environment.systemPackages = with pkgs; [

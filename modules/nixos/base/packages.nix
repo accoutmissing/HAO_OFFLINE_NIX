@@ -12,7 +12,6 @@
     tree
     unzip
     zip
-    ripgrep
     fd
     jq
     yq
@@ -28,7 +27,12 @@
 
   programs = {
     git.enable = true;
-    zsh.enable = true;
+    zsh = {
+      enable = true;
+      # 关闭系统级 /etc/zshrc 无缓存 compinit，统一由 Home Manager 24h 缓存接管
+      enableCompletion = false;
+      promptInit = "";
+    };
     mtr.enable = true;
   };
 }

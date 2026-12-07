@@ -77,6 +77,7 @@ jobs:
           .#checks.x86_64-linux.invariants
           .#checks.x86_64-linux.installer-failure-handling
           .#checks.x86_64-linux.installer-downloads
+          .#checks.x86_64-linux.installer-ventoy
 
       # 验证三台主机的系统闭包能完整求值（只 eval 不构建，比 nix build 轻）
       # 两台主机的硬件配置均在仓库中，安装和远程重建使用相同来源。

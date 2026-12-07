@@ -1,4 +1,10 @@
 { pkgs, myvars, inputs, ... }:
+let
+  # 构建期预生成 Starship Zsh 初始化脚本，省去每次打开终端的两次子进程 fork
+  starshipZshInit = pkgs.runCommand "starship-init.zsh" { } ''
+    ${pkgs.starship}/bin/starship init zsh --print-full-init > "$out"
+  '';
+in
 {
   imports = [ inputs.oh-my-pi.homeManagerModules.default ];
 
@@ -56,15 +62,19 @@
     completionInit = ''
       autoload -Uz compinit
       setopt extendedglob
-      if [[ -n ''${ZDOTDIR:-$HOME}/.zcompdump(#qN.mh+24) ]]; then
-        compinit
-      else
+      local -a _zcomp=(''${ZDOTDIR:-$HOME}/.zcompdump(#qN.mh-24))
+      if (( ''${#_zcomp} )); then
         compinit -C
+      else
+        compinit
       fi
       unsetopt extendedglob
     '';
     autosuggestion.enable = true;
     syntaxHighlighting.enable = true;
+    initContent = ''
+      source ${starshipZshInit}
+    '';
     shellAliases = {
       ll = "ls -lah";
       la = "ls -A";
@@ -73,10 +83,10 @@
     };
   };
 
-  # Starship 提示符（替代 oh-my-zsh，轻量且不冲突）
+  # Starship 提示符（由上方 starshipZshInit 静态 source，避免每次启动 eval 子进程）
   programs.starship = {
     enable = true;
-    enableZshIntegration = true;
+    enableZshIntegration = false;
   };
 
   # 让 home-manager 不要管 NixOS 已经管的部分
