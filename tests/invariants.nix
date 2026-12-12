@@ -369,6 +369,27 @@ let
           msg = "Kernel hardening sysctls and SSH AllowUsers=[admin] must stay in place";
         }
         {
+          id = "${name}:journald-bounded";
+          ok = lib.hasInfix "SystemMaxUse=" cfg.services.journald.extraConfig
+            && lib.hasInfix "MaxRetentionSec=" cfg.services.journald.extraConfig;
+          msg = "journald must have explicit SystemMaxUse and MaxRetentionSec";
+        }
+        {
+          id = "${name}:ssh-publickey-only-and-rate-limited";
+          ok = (cfg.services.openssh.settings.AuthenticationMethods or "") == "publickey"
+            && (cfg.services.openssh.settings.MaxAuthTries or 6) <= 3
+            && !(cfg.services.openssh.settings.X11Forwarding or true);
+          msg = "SSH must be publickey-only with MaxAuthTries <= 3 and no X11 forwarding";
+        }
+        {
+          # 共享桌面模块里的可选服务只能是 mkDefault，主机层不应再需要 mkForce。
+          id = "${name}:no-mkforce-for-optional-desktop-services";
+          ok = !(lib.hasInfix "mkForce" (builtins.readFile (../hosts + "/${name}/default.nix")))
+            || !(builtins.any (o: lib.hasInfix o (builtins.readFile (../hosts + "/${name}/default.nix")))
+              [ "bluetooth.enable = lib.mkForce" "printing.enable = lib.mkForce" "fwupd.enable = lib.mkForce" "modemmanager.enable = lib.mkForce" ]);
+          msg = "Optional desktop services must be overridable without lib.mkForce";
+        }
+        {
           id = "${name}:zram-vm-tuning";
           ok = (cfg.boot.kernel.sysctl."vm.swappiness" or 60) > 100
             && (cfg.boot.kernel.sysctl."vm.page-cluster" or 3) == 0;
@@ -401,6 +422,20 @@ let
         && !(builtins.any (u: lib.hasPrefix "dev-dri-" u) (laptop.systemd.services.greetd.after or [ ]))
         && !(builtins.any (u: lib.hasPrefix "dev-dri-" u) (laptop.systemd.services.greetd.wants or [ ]));
       msg = "HAO_OFFLINE greeter must pin the iGPU via the colon-free /dev/dri/igpu udev alias";
+    }
+    {
+      # 5900（VNC，明文）只允许经 EasyTier 隧道访问，不对局域网开放。
+      id = "HAO_OFFLINE:vnc-only-over-easytier";
+      ok = !(lib.hasInfix "9001 5900" laptop.networking.firewall.extraCommands)
+        && lib.hasInfix "-s 10.144.144.0/24 --dport 5900" laptop.networking.firewall.extraCommands
+        && !(lib.hasInfix "192.168.1.0/24 --dport 5900" laptop.networking.firewall.extraCommands);
+      msg = "HAO_OFFLINE must expose wayvnc 5900 only to the EasyTier subnet";
+    }
+    {
+      id = "HAO_OFFLINE:igpu-early-kms";
+      ok = builtins.elem "i915" laptop.boot.initrd.kernelModules
+        && !(builtins.any (m: lib.hasPrefix "nvidia" m) laptop.boot.initrd.kernelModules);
+      msg = "HAO_OFFLINE loads i915 in initrd (early KMS) and keeps NVIDIA modules out of the 512 MB ESP";
     }
     {
       id = "HAO_OFFLINE:igpu-vaapi-ihd";
@@ -519,6 +554,23 @@ let
         && wsl.virtualisation.docker.autoPrune.enable
         && (wsl.virtualisation.docker.daemon.settings.log-opts.max-size or null) != null;
       msg = "HAO_WSL containers must be digest/version-pinned (no :latest or bare major tags), never mount docker.sock, and Docker needs log limits + autoPrune";
+    }
+    {
+      # mailcatcher 无认证展示所有外发邮件（含密码重置链接），只能本机访问。
+      id = "HAO_WSL:mailcatcher-loopback-only";
+      ok = wsl.virtualisation.oci-containers.containers.penpot-mailcatch.ports == [ "127.0.0.1:1080:1080" ]
+        && !(builtins.elem 1080 wsl.networking.firewall.allowedTCPPorts)
+        && lib.hasInfix "MaxRetentionSec=" wsl.services.journald.extraConfig;
+      msg = "HAO_WSL mailcatcher must bind 127.0.0.1 only (no firewall opening) and journald must be bounded";
+    }
+    {
+      id = "HAO_WSL:hindsight-env-check-and-sandbox";
+      ok = lib.all (svc:
+        let sc = wsl.systemd.services.${svc}.serviceConfig;
+        in (sc.NoNewPrivileges or false) && (sc.PrivateTmp or false)
+          && lib.hasInfix "hindsight-check-env" (toString (sc.ExecStartPre or "")))
+        [ "hindsight" "hindsight-cp" ];
+      msg = "Hindsight services must verify the env file is root:root 0600 and run sandboxed";
     }
     {
       id = "HAO_WSL:penpot-no-hardcoded-lan-ips-and-secret-perms";

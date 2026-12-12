@@ -4,6 +4,8 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # 暂存目录与 scripts/setup.sh 一致：位于仓库外（见 setup.sh 顶部说明）。
 # 以 sudo 运行时 $HOME 可能是 root 的家目录，因此按调用者解析。
+# sudo 默认 env_reset 会丢掉 HAO_SECRETS_DIR；自定义目录时显式传入：
+#   sudo HAO_SECRETS_DIR=/path/to/dir bash scripts/install-secrets.sh [/mnt]
 invoking_home="$HOME"
 if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
   invoking_home="$(getent passwd "$SUDO_USER" | cut -d: -f6)"

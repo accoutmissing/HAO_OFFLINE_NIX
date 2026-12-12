@@ -63,6 +63,31 @@ let
     ncurses
   ];
   nativeLibPath = lib.makeLibraryPath nativeLibs;
+
+  # 与 penpot 的密钥文件同一标准：必须是 root:root 0600 的普通文件，否则拒绝启动，
+  # 避免 LLM / tenant API key 以可读权限躺在 /etc。
+  checkEnvFile = pkgs.writeShellScript "hindsight-check-env" ''
+    if [ ! -f ${envFile} ] || [ -L ${envFile} ]; then
+      echo "${envFile} missing (see hosts/HAO_WSL/services/hindsight.nix header)" >&2
+      exit 1
+    fi
+    if [ "$(${pkgs.coreutils}/bin/stat -c '%a:%U:%G' ${envFile})" != "600:root:root" ]; then
+      echo "${envFile} must be root:root 0600" >&2
+      exit 1
+    fi
+  '';
+
+  # 不改变运行语义的轻量沙箱：/usr、/boot、/etc 只读，独立 /tmp，禁止提权。
+  sandbox = {
+    NoNewPrivileges = true;
+    PrivateTmp = true;
+    ProtectSystem = "full";
+    ProtectKernelTunables = true;
+    ProtectKernelModules = true;
+    ProtectControlGroups = true;
+    RestrictSUIDSGID = true;
+    LockPersonality = true;
+  };
 in
 {
   users.groups.hindsight.gid = 1510;
@@ -146,10 +171,11 @@ in
     ];
     wants = [ "hindsight-db-init.service" ];
     wantedBy = [ "multi-user.target" ];
-    serviceConfig = {
+    serviceConfig = sandbox // {
       User = "hindsight";
       Group = "hindsight";
       WorkingDirectory = stateDir;
+      ExecStartPre = "+${checkEnvFile}";
       ExecStart = "${stateDir}/venv/bin/hindsight-api";
       Restart = "always";
       RestartSec = 5;
@@ -170,9 +196,10 @@ in
     description = "Hindsight Control Plane (Web UI)";
     after = [ "network.target" "hindsight.service" ];
     wantedBy = [ "multi-user.target" ];
-    serviceConfig = {
+    serviceConfig = sandbox // {
       User = "hindsight";
       Group = "hindsight";
+      ExecStartPre = "+${checkEnvFile}";
       WorkingDirectory = "${cpDir}/node_modules/@vectorize-io/hindsight-control-plane";
       ExecStart = "${pkgs.nodejs_22}/bin/node standalone/server.js";
       Restart = "always";

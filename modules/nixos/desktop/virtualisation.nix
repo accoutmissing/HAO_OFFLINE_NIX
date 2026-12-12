@@ -24,8 +24,9 @@
   };
 
   programs.virt-manager.enable = true;
-  # quickemu 直接访问 /dev/kvm；libvirtd 组已在 base 用户模块中声明。
-  users.users.${myvars.username}.extraGroups = [ "kvm" ];
+  # 与本模块启用的服务同处声明：podman（rootless 与 socket）、libvirtd（virt-manager）、
+  # kvm（quickemu 直接访问 /dev/kvm）。
+  users.users.${myvars.username}.extraGroups = [ "podman" "libvirtd" "kvm" ];
 
   # 只管理已经定义的 default 网络，不覆盖用户自定义网络或创建新网段。
   systemd.services.libvirt-default-network = {

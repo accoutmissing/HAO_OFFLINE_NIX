@@ -138,7 +138,7 @@ let
 
     penpot-mailcatch = {
       image = pinned.mailcatcher;
-      ports = [ "1080:1080" ];
+      ports = [ "127.0.0.1:1080:1080" ]; # 仅本机；见 hosts/HAO_WSL/default.nix 防火墙说明
       extraOptions = [ netOpt ];
     };
 

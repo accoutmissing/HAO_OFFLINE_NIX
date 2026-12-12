@@ -19,10 +19,8 @@
   # 显式固定 6.18 LTS 内核：满足 6.14+ NTSYNC 需求并保护 NVIDIA 驱动兼容性。
   boot.kernelPackages = pkgs.linuxPackages_6_18;
 
-  # kvm_intel 已在 hardware-configuration.nix 中声明，此处不重复
-  environment.systemPackages = with pkgs; [
-    powertop
-  ];
+  # 双系统场景给足选择时间（core.nix 默认 2 秒）。
+  boot.loader.timeout = 10;
 
   # ── 构建并发（20 线程 / 32 GB 内存） ────────────────────────────────
   # 原先 max-jobs=auto + cores=0 意味着最多 20 个任务 × 每个 20 线程（400 个

@@ -21,11 +21,10 @@
     hashedPasswordFile = myvars.passwordHashFile;
     home = "/home/${myvars.username}";
     isNormalUser = true;
+    # 只放与具体服务无关的组；networkmanager / podman / libvirtd 由启用对应服务的
+    # 模块（desktop/networking/network.nix、desktop/virtualisation.nix）自行追加。
     extraGroups = [
       "wheel"
-      "networkmanager"
-      "podman"
-      "libvirtd"
       "systemd-journal" # 只读访问全部系统日志（远程调试 journalctl 用）
     ];
     shell = pkgs.zsh;

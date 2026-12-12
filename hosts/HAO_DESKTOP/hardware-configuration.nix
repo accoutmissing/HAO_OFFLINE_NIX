@@ -60,11 +60,9 @@
 
   swapDevices = [ ];
 
-  # ── 引导（双系统自动识别 Windows） ─────────────────────────────────
-  # systemd-boot 会自动扫描 ESP 中的 Windows Boot Manager
-  boot.loader.systemd-boot.enable = true;
-  boot.loader.efi.canTouchEfiVariables = true;
-  boot.loader.timeout = 10;
+  # 引导器（systemd-boot、EFI 变量、5 代上限）统一由 modules/nixos/base/core.nix
+  # 管理；systemd-boot 会自动扫描 ESP 中的 Windows Boot Manager。启动菜单等待
+  # 时间在 hosts/HAO_DESKTOP/default.nix 里按双系统需要覆盖。
 
   # ── CPU 微码 ──────────────────────────────────────────────────────────
   hardware.cpu.intel.updateMicrocode =

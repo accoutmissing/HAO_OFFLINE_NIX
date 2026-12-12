@@ -17,7 +17,9 @@
     # Pascal GPUs are no longer supported by the current production branch.
     branch = "legacy_580";
     modesetting.enable = true;
-    powerManagement.enable = true;
+    # 本机屏蔽了全部 sleep/suspend/hibernate target（合盖服务器），NVIDIA 的
+    # 挂起保存/恢复单元与 PreserveVideoMemoryAllocations 永远用不上，关掉。
+    powerManagement.enable = false;
     # Pascal 架构不支持 fine-grained PM 和 Dynamic Boost
     powerManagement.finegrained = false;
     open = false; # GTX 1060 Pascal 不支持 nvidia-open
@@ -71,13 +73,20 @@
     "${pkgs.writeShellScript "noctalia-greeter-session-igpu" ''
       for _ in 1 2 3 4 5 6 7 8 9 10; do
         [ -e /dev/dri/igpu ] && break
-        sleep 0.5
+        ${pkgs.coreutils}/bin/sleep 0.5
       done
       if [ -e /dev/dri/igpu ]; then
         export WLR_DRM_DEVICES=/dev/dri/igpu
       fi
       exec ${session} ${lib.escapeShellArgs greeterCfg.extraArgs}
     ''}";
+
+  # ── 核显 Early KMS ───────────────────────────────────────────────────
+  # i915 放进 initrd：核显 card 节点与 /dev/dri/igpu 别名在 stage 1 就就绪，
+  # greeter 不必等待；启动全程同一分辨率不闪屏。实测 initrd 44 → 50 MB，
+  # 5 代 × (50 + 14 内核) ≈ 320 MB，512 MB ESP 仍有余量。
+  # 独显 NVIDIA 模块不放进 initrd（服务器档不需要它参与早期显示）。
+  boot.initrd.kernelModules = [ "i915" ];
 
   # ── 核显硬件视频解码（UHD 630 / Gen9.5 → iHD） ─────────────────────
   # Mesa 不含 Intel 的 VA-API 驱动；不装 intel-media-driver 时浏览器/mpv

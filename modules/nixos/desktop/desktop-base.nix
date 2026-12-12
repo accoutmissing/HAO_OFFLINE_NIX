@@ -108,10 +108,10 @@
   security.rtkit.enable = true;
 
   # ── 蓝牙 ────────────────────────────────────────────────────────────
-  hardware.bluetooth.enable = true;
+  hardware.bluetooth.enable = lib.mkDefault true;
 
   # ── 打印 ────────────────────────────────────────────────────────────
-  services.printing.enable = true;
+  services.printing.enable = lib.mkDefault true;
 
   # ── 电源管理 ────────────────────────────────────────────────────────
   powerManagement.enable = true;
@@ -130,7 +130,7 @@
     enable = true;
     autodetect = true;
   };
-  services.fwupd.enable = true; # LVFS 固件更新（主板/SSD）
+  services.fwupd.enable = lib.mkDefault true; # LVFS 固件更新（主板/SSD）
 
   # ── Flatpak ─────────────────────────────────────────────────────────
   services.flatpak.enable = true;

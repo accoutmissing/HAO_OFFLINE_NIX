@@ -85,9 +85,21 @@
     jq
   ];
 
-  # 局域网访问：Penpot 9001 / mailcatcher 1080 / Hindsight 8888、9999
+  # 局域网访问：Penpot 9001 / Hindsight 8888、9999
   # （WSL 走 mirrored 网络，与 Windows 共享局域网 IP）
-  networking.firewall.allowedTCPPorts = [ 1080 8888 9001 9999 ];
+  # mailcatcher 1080 不再对外：它无认证地展示所有外发邮件（含密码重置链接），
+  # 局域网内任何人都能借此接管 Penpot 账号。容器端口只绑定 127.0.0.1，
+  # mirrored 网络下 Windows 本机浏览器访问 http://localhost:1080 仍可用。
+  networking.firewall.allowedTCPPorts = [ 8888 9001 9999 ];
+
+  # journald 有界化（本主机不导入 base/core.nix）
+  services.journald.extraConfig = ''
+    SystemMaxUse=1G
+    SystemKeepFree=4G
+    RuntimeMaxUse=100M
+    MaxRetentionSec=1month
+    Compress=yes
+  '';
 
   # 与桌面主机共用 home/linux，保持 allowUnfree 一致，避免共享模块求值失败。
   nixpkgs.config.allowUnfree = true;

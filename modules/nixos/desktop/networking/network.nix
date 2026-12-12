@@ -1,7 +1,8 @@
-_:
+{ myvars, ... }:
 {
   # 网络管理（桌面环境用 NetworkManager）
   networking.networkmanager.enable = true;
+  users.users.${myvars.username}.extraGroups = [ "networkmanager" ];
   # 不让开机 graphical.target 干等 DHCP 6 秒；EasyTier 等网络服务具备自动重连。
   systemd.services.NetworkManager-wait-online.enable = false;
 

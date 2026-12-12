@@ -95,22 +95,25 @@
 
   # ── 内网访问放行：只允许 LAN 与 EasyTier 网段 ────────────────────
   # 服务本身仍监听 0.0.0.0（容器/主机网络各有各的原因），由防火墙
-  # 限制来源；公网保持默认全拒。9001=Penpot，5900=wayvnc，
-  # 8888/9999=Hindsight。
+  # 限制来源；公网保持默认全拒（IPv6 未放行任何端口，同样全拒）。
+  # 9001=Penpot，8888/9999=Hindsight：LAN + EasyTier。
+  # 5900=wayvnc：VNC 协议默认明文，只放行 EasyTier（已加密的组网隧道）；
+  # 局域网内请用 `ssh -L 5900:127.0.0.1:5900 admin@<笔记本>` 转发。
   networking.firewall.extraCommands = ''
     for net in 192.168.1.0/24 10.144.144.0/24; do
-      for p in 9001 5900 8888 9999; do
+      for p in 9001 8888 9999; do
         iptables -A nixos-fw -p tcp -s "$net" --dport "$p" -j nixos-fw-accept
       done
     done
+    iptables -A nixos-fw -p tcp -s 10.144.144.0/24 --dport 5900 -j nixos-fw-accept
   '';
 
   # ── 服务器模式用不到的常驻服务 ───────────────────────────────────
-  # desktop-base 里都是普通赋值，这里必须 mkForce 才能压过。
-  hardware.bluetooth.enable = lib.mkForce false;
-  services.printing.enable = lib.mkForce false;
-  services.fwupd.enable = lib.mkForce false;
-  networking.modemmanager.enable = lib.mkForce false;
+  # desktop-base 里是 mkDefault，主机层普通赋值即可覆盖。
+  hardware.bluetooth.enable = false;
+  services.printing.enable = false;
+  services.fwupd.enable = false;
+  networking.modemmanager.enable = false;
 
   # ── 低电量兜底：电池作 UPS，10% 且未接电时优雅停服务再关机 ────────
   # 睡眠 target 已全屏蔽，不能指望休眠；这里只做有序停机保护数据。

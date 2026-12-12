@@ -38,6 +38,7 @@ cd ~/nixos-config
 
 # 生成用户密码哈希（暂存在仓库外的 ~/.config/hao-secrets，不会进入 Git / Nix store）
 bash scripts/setup.sh
+mkpasswd -m yescrypt > ~/.config/hao-secrets/admin-password-hash   # 交互输入登录密码
 
 # 自动分区并挂载到 /mnt（按需用 --argstr device 替换 /dev/nvme0n1）
 sudo nix --extra-experimental-features 'nix-command flakes' run .#disko -- \
@@ -72,12 +73,17 @@ sudo mount -o subvol=@nix,compress=zstd,noatime /dev/nvme0n1p5 /mnt/nix
 sudo mount /dev/nvme0n1p1 /mnt/boot
 ```
 
+> 手动分区额外建了 `@nix` 子卷，与自动分区（`installer/disko-full-disk.nix`，仅 `@` / `@home`）不同；
+> 因此第 4 步必须用 `nixos-generate-config` 重新生成 `hardware-configuration.nix`，让 `/nix` 挂载写进配置。
+> 共用 Windows 的 EFI 分区时请确认其容量 ≥ 1 GB（systemd-boot 保留 5 代内核与 initrd）。
+
 4. 克隆仓库、生成并写入密码、生成本机硬件配置并安装：
 
 ```bash
 git clone https://github.com/accoutmissing/HAO_OFFLINE_NIX.git ~/nixos-config
 cd ~/nixos-config
 bash scripts/setup.sh
+mkpasswd -m yescrypt > ~/.config/hao-secrets/admin-password-hash   # 交互输入登录密码
 sudo bash scripts/install-secrets.sh /mnt
 
 # 生成真实分区映射（注意检查 /boot 对应 Windows EFI 分区 UUID）
@@ -99,7 +105,10 @@ reboot
    ```
 2. **日常重建与维护**：
    ```bash
-   sudo nixos-rebuild switch --flake path:/etc/nixos#HAO_OFFLINE   # 或 HAO_DESKTOP
+   sudo nixos-rebuild switch --flake /etc/nixos#HAO_OFFLINE   # 或 HAO_DESKTOP
+   # 不要用 path: 前缀：它会把目录里的所有文件（包括未跟踪文件）复制进全员可读的
+   # /nix/store。只有临时启用未跟踪的 hosts/<主机>/local.nix 时才需要 path:，
+   # 且必须确认目录里没有任何密钥文件。
    sudo nix flake check --no-write-lock-file /etc/nixos
    ```
 3. **常见问题**：
