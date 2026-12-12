@@ -354,8 +354,10 @@ let
           # path: 模式求值会把仓库内的 secrets/ 复制进全员可读的 store。
           id = "${name}:secrets-staging-outside-repo";
           ok = builtins.any (a: lib.hasInfix "当前以 path: 模式求值" a.message) cfg.assertions
-            && lib.hasInfix ".config/hao-secrets" (builtins.readFile ../scripts/setup.sh)
-            && lib.hasInfix ".config/hao-secrets" (builtins.readFile ../scripts/install-secrets.sh);
+            && !(lib.hasInfix ''SECRETS_DIR="$REPO_ROOT/secrets"'' (builtins.readFile ../scripts/setup.sh))
+            && !(lib.hasInfix ''SOURCE_DIR="$REPO_ROOT/secrets"'' (builtins.readFile ../scripts/install-secrets.sh))
+            && lib.hasInfix "/hao-secrets}" (builtins.readFile ../scripts/setup.sh)
+            && lib.hasInfix "/hao-secrets}" (builtins.readFile ../scripts/install-secrets.sh);
           msg = "Secrets staging must live outside the repository (~/.config/hao-secrets), with a path:-mode guard";
         }
         {
