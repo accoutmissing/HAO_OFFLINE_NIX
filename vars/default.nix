@@ -44,7 +44,7 @@ in
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO23SY/1mwLZK75D6WBGK2Em1/aVl4T9Puwgm1VlVKxz"
   ];
 
-  # Hermes 云端接管专用公钥（与主人 main key 分离，可独立吊销）
+  # Hermes 云端接管专用公钥：登录 hermes 用户，仅限 EasyTier 内网 10.144.144.0/24
   # ⚠️ 填入你的 Hermes 云端 SSH 公钥；留空则云端无法接入（fail-closed）
   hermesSshAuthorizedKeys = [
     # "ssh-ed25519 AAAA...hermes-cloud-key"

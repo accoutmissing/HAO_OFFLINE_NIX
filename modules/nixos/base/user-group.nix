@@ -37,10 +37,8 @@
 
   users.users.root = {
     # root 没有 SSH 密钥且 PermitRootLogin=no，日常维护统一走 admin + sudo。
-    # 但 root 不能完全锁死：挂载失败、关键服务崩溃时 systemd 进入
-    # emergency/rescue 模式，sulogin 只认 root 密码；root 被锁时会拒绝给 shell，
-    # 机器就只能拿安装盘救。这里复用 admin 的密码哈希——admin 本就是免密
-    # sudo，root 共用同一口令不会扩大权限，只是把本地控制台救援通道打开。
+    # root 不能锁死：emergency/rescue 模式的 sulogin 只认 root 密码。
+    # 复用 admin 的口令——知道它的人本来就能 sudo，不扩大权限。
     hashedPasswordFile = myvars.passwordHashFile;
   };
 }

@@ -1,8 +1,7 @@
 { myvars, ... }:
 {
   # ── 内核安全基线（不影响游戏 / 虚拟化 / 容器的保守集合） ──────────────
-  # 注意：admin 仍是免密 sudo（agent-sudo.nix，有意为之），这些参数限制的是
-  # 「拿到普通进程权限之后」能看到/做到的事情，属于纵深防御而非权限边界。
+  # admin sudo 需要密码；这些参数限制普通进程权限下能看到/做到的事情。
   boot.kernel.sysctl = {
     # 内核指针与内核日志只对 CAP_SYSLOG 可见（admin 在 systemd-journal 组，
     # `journalctl -k` 仍可读内核日志）。
@@ -28,7 +27,6 @@
   };
 
   # ── SSH 登录白名单 ──────────────────────────────────────────────────
-  # 只有 admin 能通过 SSH 登录（主人密钥、备份密钥与 Hermes 密钥都挂在 admin
-  # 上）；以后新增的系统/服务账户即使被误配了 shell 和密钥也无法远程登录。
+  # 只有 admin（及 hermes-access 追加的内网 hermes）能 SSH 登录。
   services.openssh.settings.AllowUsers = [ myvars.username ];
 }

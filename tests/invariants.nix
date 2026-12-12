@@ -250,6 +250,18 @@ let
           msg = "OpenSSH must enforce key-only auth and PermitRootLogin=no";
         }
         {
+          id = "${name}:root-only-via-intranet-hermes";
+          ok = cfg.security.sudo.wheelNeedsPassword
+            && !(builtins.elem "@wheel" cfg.nix.settings.trusted-users)
+            && !(builtins.elem myvars.username cfg.nix.settings.trusted-users)
+            && lib.all (rule: !(builtins.elem myvars.username (rule.users or [ ])) && !(builtins.elem "%wheel" (rule.groups or [ ])))
+            (cfg.security.sudo.extraRules or [ ])
+            && !(builtins.elem "wheel" (cfg.users.users.hermes.extraGroups or [ ]))
+            && lib.all (k: lib.hasPrefix ''from="10.144.144.*" '' k)
+            (cfg.users.users.hermes.openssh.authorizedKeys.keys or [ ]);
+          msg = "admin must need a password for sudo and not be a Nix trusted-user; passwordless root only for intranet-restricted hermes";
+        }
+        {
           id = "${name}:sudo-no-nix-store-paths";
           ok = lib.all (cmd: !(lib.hasInfix "/nix/store/" cmd)) sudoCmds;
           msg = "security.sudo.extraRules must never hardcode /nix/store/ paths: ${builtins.toJSON sudoCmds}";
@@ -365,8 +377,10 @@ let
           ok = (cfg.boot.kernel.sysctl."kernel.kptr_restrict" or 0) >= 1
             && (cfg.boot.kernel.sysctl."kernel.dmesg_restrict" or 0) == 1
             && (cfg.boot.kernel.sysctl."net.ipv4.conf.all.accept_redirects" or 1) == 0
-            && (cfg.services.openssh.settings.AllowUsers or null) == [ myvars.username ];
-          msg = "Kernel hardening sysctls and SSH AllowUsers=[admin] must stay in place";
+            && lib.all
+            (u: u == myvars.username || u == "hermes@10.144.144.*")
+            (cfg.services.openssh.settings.AllowUsers or [ "*" ]);
+          msg = "Kernel hardening sysctls and SSH AllowUsers (admin + intranet-only hermes) must stay in place";
         }
         {
           id = "${name}:journald-bounded";

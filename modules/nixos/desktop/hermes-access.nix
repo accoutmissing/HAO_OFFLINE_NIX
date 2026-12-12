@@ -2,43 +2,41 @@
 let
   inherit (lib) mkEnableOption mkIf;
   cfg = config.modules.desktop.hermes-access;
+
+  # EasyTier hao_link 网段。hermes 只能从这里登录，内网断开即无任何权限。
+  intranetPattern = "10.144.144.*";
 in
 {
   options.modules.desktop.hermes-access = {
-    enable = mkEnableOption "云端 Hermes 远程接管";
+    enable = mkEnableOption "云端 Hermes 远程接管（仅限 EasyTier 内网）";
   };
 
   config = mkIf cfg.enable {
-    # ── 云端 SSH 公钥（独立于主人 main key，可单独吊销） ─────────────
-    # 注意：下面 sudo 规则绑定到「用户 admin」而非具体密钥，任何能登录 admin
-    # 的密钥都享有同样 NOPASSWD 权限；独立 key 的意义在身份区分与吊销，
-    # 并非权限隔离。
-    users.users.${myvars.username}.openssh.authorizedKeys.keys =
-      myvars.hermesSshAuthorizedKeys;
+    # ── hermes：唯一拥有免密 root 的账户 ────────────────────────────
+    # admin（以及本机以 admin 运行的 Agent）sudo 需要密码；root 权限只能经
+    # 内网 SSH 登录 hermes 获得。三道门：密钥 from=、sshd AllowUsers、
+    # 账户本身无密码（只能公钥登录）。
+    users.users.hermes = {
+      isNormalUser = true;
+      description = "Hermes remote agent (intranet only)";
+      extraGroups = [ "systemd-journal" ];
+      openssh.authorizedKeys.keys =
+        map (k: ''from="${intranetPattern}" ${k}'') myvars.hermesSshAuthorizedKeys;
+    };
 
-    # ── 免密 sudo（远程调试用，nixos-rebuild 可获得完整 root 权限） ────
+    services.openssh.settings.AllowUsers = [ "hermes@${intranetPattern}" ];
+
     security.sudo.extraRules = [
       {
-        users = [ myvars.username ];
-        commands = [
-          # 必须用 /run/current-system/sw/bin 稳定路径：sudo 会把规则路径与
-          # 实际命令都解析到真实 store 路径后比较，写死 /nix/store/...
-          # 会因每次 rebuild 哈希变化而失配。
-          # 限制 systemctl 动词便于审计；这不是权限隔离，nixos-rebuild
-          # 和 Nix trusted-users 已让 admin 拥有 root 等价能力。
-          { command = "/run/current-system/sw/bin/nixos-rebuild"; options = [ "NOPASSWD" ]; }
-          { command = "/run/current-system/sw/bin/systemctl start *"; options = [ "NOPASSWD" ]; }
-          { command = "/run/current-system/sw/bin/systemctl stop *"; options = [ "NOPASSWD" ]; }
-          { command = "/run/current-system/sw/bin/systemctl restart *"; options = [ "NOPASSWD" ]; }
-          { command = "/run/current-system/sw/bin/systemctl daemon-reload"; options = [ "NOPASSWD" ]; }
-        ];
+        users = [ "hermes" ];
+        commands = [{ command = "ALL"; options = [ "NOPASSWD" ]; }];
       }
     ];
 
-    # ── EasyTier 组网 ───────────────────────────────────────────────────
-    # 与 VPS Hermes 建立 P2P 虚拟网络（IP 自动分配）
-    # 密钥和 peer 由 root-only EnvironmentFile 在服务启动时注入，既不进入 Git，
-    # 也不进入 world-readable Nix store。文件缺失时 ConditionPathExists 会跳过服务。
+    nix.settings.trusted-users = [ "hermes" ];
+
+    # ── EasyTier 组网 ───────────────────────────────────────────────
+    # 密钥与 peer 由 root-only EnvironmentFile 注入；文件缺失时服务不启动。
     services.easytier = {
       enable = true;
 
@@ -60,9 +58,7 @@ in
     systemd.services.easytier-hao_link.unitConfig.ConditionPathExists =
       myvars.easytierEnvironmentFile;
 
-    # ── 防火墙 ──────────────────────────────────────────────────────────
     networking.firewall = {
-      # 密钥文件缺失时服务不会监听；存在时允许 EasyTier 建立 P2P 连接。
       allowedTCPPorts = [ 11010 ];
       allowedUDPPorts = [ 11010 ];
     };
