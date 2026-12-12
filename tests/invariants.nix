@@ -370,8 +370,8 @@ let
         }
         {
           id = "${name}:journald-bounded";
-          ok = lib.hasInfix "SystemMaxUse=" cfg.services.journald.extraConfig
-            && lib.hasInfix "MaxRetentionSec=" cfg.services.journald.extraConfig;
+          ok = (cfg.services.journald.settings.Journal.SystemMaxUse or null) != null
+            && (cfg.services.journald.settings.Journal.MaxRetentionSec or null) != null;
           msg = "journald must have explicit SystemMaxUse and MaxRetentionSec";
         }
         {
@@ -560,7 +560,7 @@ let
       id = "HAO_WSL:mailcatcher-loopback-only";
       ok = wsl.virtualisation.oci-containers.containers.penpot-mailcatch.ports == [ "127.0.0.1:1080:1080" ]
         && !(builtins.elem 1080 wsl.networking.firewall.allowedTCPPorts)
-        && lib.hasInfix "MaxRetentionSec=" wsl.services.journald.extraConfig;
+        && (wsl.services.journald.settings.Journal.MaxRetentionSec or null) != null;
       msg = "HAO_WSL mailcatcher must bind 127.0.0.1 only (no firewall opening) and journald must be bounded";
     }
     {

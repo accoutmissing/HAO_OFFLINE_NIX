@@ -23,13 +23,13 @@
   # ── journald 有界化 ──────────────────────────────────────────────────
   # 默认上限是根分区 10%（最多 4 GB）且不限留存时间；显式收紧并保留 1 个月，
   # 足够回溯偶发硬件故障（掉盘、GPU Xid、WiFi 固件崩溃）又不会长期占盘。
-  services.journald.extraConfig = ''
-    SystemMaxUse=1G
-    SystemKeepFree=4G
-    RuntimeMaxUse=100M
-    MaxRetentionSec=1month
-    Compress=yes
-  '';
+  services.journald.settings.Journal = {
+    SystemMaxUse = "1G";
+    SystemKeepFree = "4G";
+    RuntimeMaxUse = "100M";
+    MaxRetentionSec = "1month";
+    Compress = true;
+  };
 
   # ── tmpfs on /tmp（减少 NVMe 写入） ──────────────────────────────
   boot.tmp.useTmpfs = true;

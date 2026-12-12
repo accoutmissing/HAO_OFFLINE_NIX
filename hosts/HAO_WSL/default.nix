@@ -93,13 +93,13 @@
   networking.firewall.allowedTCPPorts = [ 8888 9001 9999 ];
 
   # journald 有界化（本主机不导入 base/core.nix）
-  services.journald.extraConfig = ''
-    SystemMaxUse=1G
-    SystemKeepFree=4G
-    RuntimeMaxUse=100M
-    MaxRetentionSec=1month
-    Compress=yes
-  '';
+  services.journald.settings.Journal = {
+    SystemMaxUse = "1G";
+    SystemKeepFree = "4G";
+    RuntimeMaxUse = "100M";
+    MaxRetentionSec = "1month";
+    Compress = true;
+  };
 
   # 与桌面主机共用 home/linux，保持 allowUnfree 一致，避免共享模块求值失败。
   nixpkgs.config.allowUnfree = true;
