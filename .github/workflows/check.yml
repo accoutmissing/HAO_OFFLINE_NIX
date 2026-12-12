@@ -85,8 +85,16 @@ jobs:
       - name: Evaluate all host and ISO closures (batched)
         run: nix eval --no-write-lock-file --json .#legacyPackages.x86_64-linux.ciClosureDrvPaths
 
-      # GTX 1060 uses the legacy branch; validate it against the locked kernel.
-      - run: nix build --no-link --no-write-lock-file .#nixosConfigurations.HAO_OFFLINE.config.hardware.nvidia.package.mod
+      # 两台主机的 NVIDIA 内核模块都针对锁定的 6.18 内核真正编译：
+      # GTX 1060 走 legacy_580 闭源模块，RTX 4070 SUPER 走 production 分支 open 模块。
+      # 同时构建两台主机的 initrd，确保早期启动所需模块/固件在升级后仍可打包。
+      - name: Build kernel-ABI-sensitive artifacts (NVIDIA modules, initrd)
+        run: >-
+          nix build --no-link --no-write-lock-file
+          .#nixosConfigurations.HAO_OFFLINE.config.hardware.nvidia.package.mod
+          .#nixosConfigurations.HAO_DESKTOP.config.hardware.nvidia.package.open
+          .#nixosConfigurations.HAO_OFFLINE.config.system.build.initialRamdisk
+          .#nixosConfigurations.HAO_DESKTOP.config.system.build.initialRamdisk
 
   # 安装器 VM 测试：只验证安装流程（分区、复制配置、密码/权限、缓存选择、
   # 中文 UI），与日常桌面改动无关。仅在 installer/tests/hosts/base 等改动时运行；

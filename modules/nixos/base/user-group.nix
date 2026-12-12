@@ -21,11 +21,10 @@
     hashedPasswordFile = myvars.passwordHashFile;
     home = "/home/${myvars.username}";
     isNormalUser = true;
+    # 只放与具体服务无关的组；networkmanager / podman / libvirtd 由启用对应服务的
+    # 模块（desktop/networking/network.nix、desktop/virtualisation.nix）自行追加。
     extraGroups = [
       "wheel"
-      "networkmanager"
-      "podman"
-      "libvirtd"
       "systemd-journal" # 只读访问全部系统日志（远程调试 journalctl 用）
     ];
     shell = pkgs.zsh;
@@ -37,8 +36,11 @@
   };
 
   users.users.root = {
-    # root 完全锁定：无密码、无 SSH 密钥，任何登录途径都不放行；
-    # 维护统一走 admin + sudo（wheel 组）
-    hashedPassword = "!";
+    # root 没有 SSH 密钥且 PermitRootLogin=no，日常维护统一走 admin + sudo。
+    # 但 root 不能完全锁死：挂载失败、关键服务崩溃时 systemd 进入
+    # emergency/rescue 模式，sulogin 只认 root 密码；root 被锁时会拒绝给 shell，
+    # 机器就只能拿安装盘救。这里复用 admin 的密码哈希——admin 本就是免密
+    # sudo，root 共用同一口令不会扩大权限，只是把本地控制台救援通道打开。
+    hashedPasswordFile = myvars.passwordHashFile;
   };
 }

@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 首次配置：创建不会被 Git 跟踪的本地 secrets 暂存目录。
+# 首次配置：在仓库「外」创建 secrets 暂存目录。
+#
+# 不能放在仓库里：`nixos-rebuild --flake path:...`（启用 local.nix 时需要）
+# 会把整个目录——包括被 .gitignore 忽略的文件——复制进所有用户可读的
+# /nix/store，密码哈希和各类密钥就此泄漏且无法撤回。
+# 可用 HAO_SECRETS_DIR 覆盖位置。
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SECRETS_DIR="$REPO_ROOT/secrets"
+SECRETS_DIR="${HAO_SECRETS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/hao-secrets}"
+LEGACY_DIR="$REPO_ROOT/secrets"
 EXAMPLE_DIR="$REPO_ROOT/secrets.example"
 PASSWORD_FILE="$SECRETS_DIR/admin-password-hash"
 EASYTIER_FILE="$SECRETS_DIR/easytier.env"
@@ -26,7 +32,29 @@ if [ "$#" -ne 0 ]; then
   exit 2
 fi
 
+case "$SECRETS_DIR" in
+"$REPO_ROOT" | "$REPO_ROOT"/*)
+  echo "错误：HAO_SECRETS_DIR 不能位于仓库内（$SECRETS_DIR）。" >&2
+  exit 2
+  ;;
+esac
+
 install -d -m 700 "$SECRETS_DIR"
+
+# 迁移旧版放在仓库内的 secrets/（只移动目标中不存在的文件，不覆盖）。
+if [ -d "$LEGACY_DIR" ]; then
+  for f in "$LEGACY_DIR"/* "$LEGACY_DIR"/.[!.]*; do
+    [ -e "$f" ] || continue
+    if [ ! -e "$SECRETS_DIR/$(basename "$f")" ]; then
+      mv "$f" "$SECRETS_DIR/"
+    fi
+  done
+  if rmdir "$LEGACY_DIR" 2>/dev/null; then
+    echo "✓ 已把仓库内的 secrets/ 迁移到 $SECRETS_DIR"
+  else
+    echo "⚠ $LEGACY_DIR 中仍有与 $SECRETS_DIR 同名的文件，请核对后手动删除该目录。" >&2
+  fi
+fi
 
 if [ ! -e "$PASSWORD_FILE" ]; then
   : >"$PASSWORD_FILE"
@@ -79,6 +107,7 @@ fi
 
 echo ""
 echo "📝 接下来："
+echo "   0. 暂存目录：$SECRETS_DIR（仓库外，权限 700）"
 echo "   1. 执行 mkpasswd -m yescrypt > \"$PASSWORD_FILE\"（必须，否则无法登录）"
 echo "   2. 如需 EasyTier，编辑 $EASYTIER_FILE；不用时保留 CHANGE_ME"
 echo "   3. 如启用 hermes-access，把 Hermes 云端公钥填入 vars/default.nix 的 hermesSshAuthorizedKeys"

@@ -17,7 +17,9 @@
     # Pascal GPUs are no longer supported by the current production branch.
     branch = "legacy_580";
     modesetting.enable = true;
-    powerManagement.enable = true;
+    # 本机屏蔽了全部 sleep/suspend/hibernate target（合盖服务器），NVIDIA 的
+    # 挂起保存/恢复单元与 PreserveVideoMemoryAllocations 永远用不上，关掉。
+    powerManagement.enable = false;
     # Pascal 架构不支持 fine-grained PM 和 Dynamic Boost
     powerManagement.finegrained = false;
     open = false; # GTX 1060 Pascal 不支持 nvidia-open
@@ -52,10 +54,45 @@
     __VK_LAYER_NV_optimus = "NVIDIA_only";
   };
 
-  # 笔记本内屏物理直连 Intel UHD 630；锁定登录合成器只打开核显 DRM 节点，
-  # 避免接触服务器档 modeset=0 的 GTX 1060（card0）。
-  systemd.services.greetd.environment.WLR_DRM_DEVICES =
-    "/dev/dri/by-path/pci-0000:00:02.0-card";
+  # 笔记本内屏物理直连 Intel UHD 630；让登录合成器（noctalia-greeter，基于
+  # wlroots）只打开核显 KMS 节点，不去碰 GTX 1060。
+  # ⚠ WLR_DRM_DEVICES 是「冒号分隔」的列表（wlroots: strtok_r(..., ":")），
+  # 不能直接写 /dev/dri/by-path/pci-0000:00:02.0-card——它会被拆成三段、
+  # 一个设备都打不开，greeter 起不来。这里用 udev 生成不含冒号的稳定别名。
+  # 不让 greetd 依赖 dev-dri-igpu.device：设备单元默认要等 90 秒才超时，
+  # 别名失效时会先黑屏 90 秒。改由包装脚本最多轮询 5 秒，仍缺失就退回
+  # wlroots 自动探测，而不是带着无效设备列表黑屏。
+  services.udev.extraRules = ''
+    SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNELS=="0000:00:02.0", SYMLINK+="dri/igpu"
+  '';
+  services.greetd.settings.default_session.command =
+    let
+      greeterCfg = config.services.displayManager.noctalia-greeter;
+      session = lib.getExe' greeterCfg.package "noctalia-greeter-session";
+    in
+    "${pkgs.writeShellScript "noctalia-greeter-session-igpu" ''
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ -e /dev/dri/igpu ] && break
+        ${pkgs.coreutils}/bin/sleep 0.5
+      done
+      if [ -e /dev/dri/igpu ]; then
+        export WLR_DRM_DEVICES=/dev/dri/igpu
+      fi
+      exec ${session} ${lib.escapeShellArgs greeterCfg.extraArgs}
+    ''}";
+
+  # ── 核显 Early KMS ───────────────────────────────────────────────────
+  # i915 放进 initrd：核显 card 节点与 /dev/dri/igpu 别名在 stage 1 就就绪，
+  # greeter 不必等待；启动全程同一分辨率不闪屏。实测 initrd 44 → 50 MB，
+  # 5 代 × (50 + 14 内核) ≈ 320 MB，512 MB ESP 仍有余量。
+  # 独显 NVIDIA 模块不放进 initrd（服务器档不需要它参与早期显示）。
+  boot.initrd.kernelModules = [ "i915" ];
+
+  # ── 核显硬件视频解码（UHD 630 / Gen9.5 → iHD） ─────────────────────
+  # Mesa 不含 Intel 的 VA-API 驱动；不装 intel-media-driver 时浏览器/mpv
+  # 只能软解或唤醒独显。日常桌面跑在核显上，所以 libva 默认走 iHD。
+  hardware.graphics.extraPackages = [ pkgs.intel-media-driver ];
+  environment.sessionVariables.LIBVA_DRIVER_NAME = "iHD";
 
   # 驱动列表（nvidia 驱动同时处理 NVIDIA 和 Intel）
   services.xserver.videoDrivers = [ "nvidia" ];
