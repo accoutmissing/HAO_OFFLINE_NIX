@@ -56,22 +56,23 @@
   # wlroots）只打开核显 KMS 节点，不去碰 GTX 1060。
   # ⚠ WLR_DRM_DEVICES 是「冒号分隔」的列表（wlroots: strtok_r(..., ":")），
   # 不能直接写 /dev/dri/by-path/pci-0000:00:02.0-card——它会被拆成三段、
-  # 一个设备都打不开，greeter 起不来。这里用 udev 生成不含冒号的稳定别名，
-  # 并让 greetd 等这个设备出现；别名万一缺失，包装脚本退回 wlroots 自动探测，
-  # 而不是带着无效设备列表黑屏。
+  # 一个设备都打不开，greeter 起不来。这里用 udev 生成不含冒号的稳定别名。
+  # 不让 greetd 依赖 dev-dri-igpu.device：设备单元默认要等 90 秒才超时，
+  # 别名失效时会先黑屏 90 秒。改由包装脚本最多轮询 5 秒，仍缺失就退回
+  # wlroots 自动探测，而不是带着无效设备列表黑屏。
   services.udev.extraRules = ''
-    SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNELS=="0000:00:02.0", SYMLINK+="dri/igpu", TAG+="systemd"
+    SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNELS=="0000:00:02.0", SYMLINK+="dri/igpu"
   '';
-  systemd.services.greetd = {
-    wants = [ "dev-dri-igpu.device" ];
-    after = [ "dev-dri-igpu.device" ];
-  };
   services.greetd.settings.default_session.command =
     let
       greeterCfg = config.services.displayManager.noctalia-greeter;
       session = lib.getExe' greeterCfg.package "noctalia-greeter-session";
     in
     "${pkgs.writeShellScript "noctalia-greeter-session-igpu" ''
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ -e /dev/dri/igpu ] && break
+        sleep 0.5
+      done
       if [ -e /dev/dri/igpu ]; then
         export WLR_DRM_DEVICES=/dev/dri/igpu
       fi

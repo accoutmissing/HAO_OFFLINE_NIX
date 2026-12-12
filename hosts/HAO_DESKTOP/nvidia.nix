@@ -44,6 +44,15 @@
     NVD_BACKEND = "direct";
   };
 
+  # ── 挂起时显存转存位置 ───────────────────────────────────────────────
+  # powerManagement.enable 会打开 NVreg_PreserveVideoMemoryAllocations，挂起时把
+  # 显存内容写到 NVreg_TemporaryFilePath；未设置时落在 /tmp，而 /tmp 是 8G 的
+  # tmpfs（core.nix），12 GB 显存吃满时转存失败 → 挂起失败或唤醒后花屏/黑屏。
+  # 改到磁盘上的 /var/tmp（Btrfs 根分区，空间充足）。
+  boot.extraModprobeConfig = ''
+    options nvidia NVreg_TemporaryFilePath=/var/tmp
+  '';
+
   # ── niri（Wayland 合成器）+ NVIDIA 显存占用 ─────────────────────────
   # NVIDIA 驱动默认为合成器保留很大的空闲缓冲池，niri 会因此长期多占
   # 1 GB 左右显存（12 GB 卡上直接挤占游戏可用量）。按 niri 官方 wiki 给

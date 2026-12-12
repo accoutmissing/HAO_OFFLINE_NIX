@@ -64,6 +64,7 @@
       model=$(awk -F': ' '/^model\t/ { print $2; exit }' /proc/cpuinfo)
       rev=$(awk -F': ' '/^microcode/ { print $2; exit }' /proc/cpuinfo)
       [ "$model" = 183 ] || exit 0   # 0xB7 = Raptor Lake-S B0
+      [ -n "$rev" ] || exit 0         # 虚拟化等环境可能不暴露 microcode 字段
       if [ $((rev)) -lt $((0x12f)) ]; then
         echo "<4>CPU microcode $rev < 0x12f: update the Z790M AORUS ELITE AX BIOS (Vmin Shift fix)"
       else

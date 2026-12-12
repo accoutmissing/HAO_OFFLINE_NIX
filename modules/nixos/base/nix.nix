@@ -129,7 +129,11 @@
   #   * /run/nix-daemon-proxy.env 由下面的 nix-daemon-proxy-detect 生成；
   #     7897 可连 → 写入代理变量，不可连 → 写空文件（直连）。
   #   * 定时复查；状态变化且 daemon 空闲（没有客户端连接）时才重启 daemon，
-  #     不会打断进行中的构建。
+  #     不会打断进行中的构建。繁忙时只留下 /run/nix-daemon-proxy.pending 标记，
+  #     env 文件始终保持最新（daemon 因任何原因重启都会读到正确值）。
+  #   * 首次 socket 激活早于本服务时 env 文件尚不存在，EnvironmentFile 的 "-"
+  #     前缀使其按直连启动——开机阶段 Clash 必然未运行，结论与探测结果相同；
+  #     若用 Before=nix-daemon.socket 强行排序，会与 basic.target 形成依赖环。
   systemd.services.nix-daemon.serviceConfig.EnvironmentFile = "-/run/nix-daemon-proxy.env";
 
   systemd.services.nix-daemon-proxy-detect = {
@@ -153,27 +157,32 @@
         new=""
       fi
 
+      pending=/run/nix-daemon-proxy.pending
       old="$(cat "$env_file" 2>/dev/null || true)"
-      if [[ -e $env_file && $new == "$old" ]]; then
-        exit 0
-      fi
-      umask 022
-      printf '%s\n' "$new" >"$env_file.tmp"
-      mv -f "$env_file.tmp" "$env_file"
-      if [[ -n $new ]]; then
-        echo "nix-daemon proxy: via $proxy"
-      else
-        echo "nix-daemon proxy: direct (Clash on 7897 not reachable)"
+      if [[ ! -e $env_file || $new != "$old" ]]; then
+        umask 022
+        printf '%s\n' "$new" >"$env_file.tmp"
+        mv -f "$env_file.tmp" "$env_file"
+        touch "$pending"
+        if [[ -n $new ]]; then
+          echo "nix-daemon proxy: via $proxy"
+        else
+          echo "nix-daemon proxy: direct (Clash on 7897 not reachable)"
+        fi
       fi
 
-      # 只有 daemon 主进程、没有任何客户端子进程时才重启，避免打断构建。
-      if systemctl is-active --quiet nix-daemon.service; then
-        if (( $(pgrep -c -x nix-daemon || true) <= 1 )); then
-          systemctl restart nix-daemon.service
-        else
-          echo "nix-daemon busy; new proxy setting applies on next idle check"
-          rm -f "$env_file"   # 让下次检查重新比较并重启
-        fi
+      [[ -e $pending ]] || exit 0
+      # daemon 未运行：下次 socket 激活自然读取新文件，无需重启。
+      if ! systemctl is-active --quiet nix-daemon.service; then
+        rm -f "$pending"
+        exit 0
+      fi
+      # 只有 daemon 主进程、没有任何客户端子进程时才重启，避免打断构建；
+      # 繁忙时保留 pending 标记，静默等下一轮（不重复刷日志）。
+      if (( $(pgrep -c -x nix-daemon || true) <= 1 )); then
+        systemctl restart nix-daemon.service
+        rm -f "$pending"
+        echo "nix-daemon restarted to apply proxy setting"
       fi
     '';
   };

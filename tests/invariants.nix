@@ -373,7 +373,9 @@ let
         && lib.hasInfix ''KERNELS=="0000:00:02.0"'' laptop.services.udev.extraRules
         && lib.hasInfix ''SYMLINK+="dri/igpu"'' laptop.services.udev.extraRules
         && lib.hasInfix "noctalia-greeter-session-igpu" laptop.services.greetd.settings.default_session.command
-        && builtins.elem "dev-dri-igpu.device" laptop.systemd.services.greetd.after;
+        # 不能让 greetd 等 .device 单元：别名失效时会黑屏 90 秒
+        && !(builtins.any (u: lib.hasPrefix "dev-dri-" u) (laptop.systemd.services.greetd.after or [ ]))
+        && !(builtins.any (u: lib.hasPrefix "dev-dri-" u) (laptop.systemd.services.greetd.wants or [ ]));
       msg = "HAO_OFFLINE greeter must pin the iGPU via the colon-free /dev/dri/igpu udev alias";
     }
     {
@@ -429,6 +431,19 @@ let
         && (desktop.boot.kernel.sysctl."kernel.split_lock_mitigate" or 1) == 0
         && desktop.systemd.services ? raptor-lake-microcode-check;
       msg = "HAO_DESKTOP must keep SN770 APST off, split-lock penalty off and the 0x12F microcode check";
+    }
+    {
+      # 保留显存时转存文件不能落在 8G 的 /tmp tmpfs 上（12 GB 显存装不下）。
+      id = "HAO_DESKTOP:nvidia-suspend-vram-dump-on-disk";
+      ok = !desktop.hardware.nvidia.powerManagement.enable
+        || lib.hasInfix "NVreg_TemporaryFilePath=/var/tmp" desktop.boot.extraModprobeConfig;
+      msg = "HAO_DESKTOP preserves VRAM on suspend; NVreg_TemporaryFilePath must point to disk (/var/tmp), not tmpfs /tmp";
+    }
+    {
+      id = "repo:no-stray-files-in-root";
+      ok = lib.all (n: builtins.match "[A-Za-z0-9._-]+" n != null)
+        (builtins.attrNames (builtins.readDir repoRoot));
+      msg = "Repository root contains a file with shell metacharacters (accidental redirect?)";
     }
     {
       # 13600KF 无核显，硬解只能走 nvidia-vaapi-driver（NVDEC）。
