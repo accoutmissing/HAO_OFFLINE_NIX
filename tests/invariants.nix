@@ -416,11 +416,12 @@ let
       msg = "HAO_DESKTOP must pin the production NVIDIA branch and limit niri's free buffer pool";
     }
     {
-      # 16 GB 单条内存：不能让 Nix 开 20×20 的并发。
-      id = "HAO_DESKTOP:bounded-build-parallelism-for-16g";
+      # 32 GB 内存 / 20 线程：不能让 Nix 开 20×20 的并发。
+      id = "HAO_DESKTOP:bounded-build-parallelism-for-32g";
       ok = builtins.isInt desktop.nix.settings.max-jobs
-        && desktop.nix.settings.max-jobs * desktop.nix.settings.cores <= 24;
-      msg = "HAO_DESKTOP has 16 GB RAM; max-jobs x cores must stay <= 24";
+        && desktop.nix.settings.cores > 0
+        && desktop.nix.settings.max-jobs * desktop.nix.settings.cores <= 32;
+      msg = "HAO_DESKTOP has 32 GB RAM / 20 threads; max-jobs x cores must stay <= 32";
     }
     {
       id = "HAO_DESKTOP:sn770-apst-and-raptor-lake-guards";

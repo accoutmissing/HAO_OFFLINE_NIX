@@ -1,7 +1,7 @@
 # ── HAO_DESKTOP 硬件清单（2026-12 用户确认） ──────────────────────────
 #   CPU   Intel i5-13600KF（Raptor Lake B0，6P+8E/20T，无核显）
 #   主板  技嘉 Z790M AORUS ELITE AX（Realtek 2.5GbE r8169、Wi-Fi 6/BT、ITE Super I/O）
-#   内存  金士顿 FURY 16G DDR5-6000 ×1（单通道！XMP）
+#   内存  金士顿 FURY 16G DDR5-6000 ×2（双通道 32 GB，XMP）
 #   SSD   WD SN770 2TB（PCIe 4.0，无 DRAM / HMB）
 #   GPU   技嘉 RTX 4070 SUPER WINDFORCE OC 12G（AD104，Ada）
 #   电源  航嘉 MVP K850 金牌；散热 利民 Frozen Horizon 360 一体水冷
@@ -24,12 +24,14 @@
     powertop
   ];
 
-  # ── 构建并发（20 线程但只有 16 GB 内存） ────────────────────────────
-  # 原先 max-jobs=auto + cores=0 意味着最多 20 个任务 × 每个 20 线程，
-  # 编 Rust/C++/Qt 时内存远超 16 GB（zram 与 8G /tmp 也在抢同一份内存）。
-  # 4 个并发任务 × 每个 6 线程：吃满大部分 CPU，同时给桌面和 zram 留余量。
+  # ── 构建并发（20 线程 / 32 GB 内存） ────────────────────────────────
+  # 原先 max-jobs=auto + cores=0 意味着最多 20 个任务 × 每个 20 线程（400 个
+  # 编译进程），编 Rust/C++/Qt 时按每线程 1–2 GB 估算会远超 32 GB
+  # （zram 与 8G /tmp 也在抢同一份内存）。
+  # 5 个并发任务 × 每个 6 线程 = 30：略超 20 线程以掩盖 I/O 等待，峰值内存
+  # 仍落在 32 GB 以内，桌面保持可用。
   nix.settings = {
-    max-jobs = 4;
+    max-jobs = 5;
     cores = 6;
   };
 
@@ -44,7 +46,7 @@
   boot.kernelParams = [ "nvme_core.default_ps_max_latency_us=0" ];
 
   # ── DDR5-6000 XMP 稳定性验证入口 ─────────────────────────────────────
-  # 单条 DDR5 跑 XMP 6000 依赖主板内存训练；启动菜单常驻 Memtest86+，
+  # 双条 DDR5 跑 XMP 6000 对内存控制器和主板训练要求更高；启动菜单常驻 Memtest86+，
   # 改 BIOS/XMP 后可直接跑一轮，排除内存导致的随机崩溃和 Btrfs 校验错误。
   boot.loader.systemd-boot.memtest86.enable = true;
 
