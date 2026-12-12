@@ -505,6 +505,22 @@ let
       msg = "HAO_WSL regressed on uid!=1000, getty@tty1 mask, or hindsight-db-init ordering";
     }
     {
+      # 容器镜像必须按摘要或固定版本标签拉取；任何容器都不能拿到 docker.sock。
+      id = "HAO_WSL:containers-pinned-and-no-docker-sock";
+      ok =
+        let
+          ctrs = builtins.attrValues wsl.virtualisation.oci-containers.containers;
+          # 允许：带 @sha256 摘要，或以完整三段版本号结尾（如 penpot 的 :2.17.1）
+          pinnedImg = img: lib.hasInfix "@sha256:" img
+            || builtins.match ".*:[0-9]+[.][0-9]+[.][0-9]+$" img != null;
+        in
+        lib.all (c: pinnedImg c.image) ctrs
+        && lib.all (c: lib.all (v: !(lib.hasInfix "docker.sock" v)) (c.volumes or [ ])) ctrs
+        && wsl.virtualisation.docker.autoPrune.enable
+        && (wsl.virtualisation.docker.daemon.settings.log-opts.max-size or null) != null;
+      msg = "HAO_WSL containers must be digest/version-pinned (no :latest or bare major tags), never mount docker.sock, and Docker needs log limits + autoPrune";
+    }
+    {
       id = "HAO_WSL:penpot-no-hardcoded-lan-ips-and-secret-perms";
       ok = !(lib.hasInfix "10.144.144.3" penpotText)
         && !(lib.hasInfix "10.144.144.7" penpotText)

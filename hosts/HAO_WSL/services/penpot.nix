@@ -27,6 +27,17 @@ let
   mirror = "docker.m.daocloud.io"; # 国内可达的镜像前缀，与原 compose 一致
   penpotImage = name: "${mirror}/penpotapp/${name}:${version}";
 
+  # 非 Penpot 镜像用「标签@摘要」锁定：标签只作可读提示，实际按 sha256 拉取，
+  # 上游重推同名标签（latest / 15 / 8.1 都会被重推）不会让容器悄悄换内容。
+  # 摘要取自 2026-12 实际运行验证过、且可从 daocloud 镜像拉取的版本；
+  # 升级时整行替换（docker pull <镜像>:<新标签> 后 docker image inspect 取 RepoDigests）。
+  pinned = {
+    postgres = "${mirror}/library/postgres:15@sha256:7e2070cf6ad06fb3cbbd141b1bafbb7fd5bb63e2b6001e6daf34448eb555e4b3";
+    valkey = "${mirror}/valkey/valkey:8.1@sha256:640c5e62cea04b6d6f2084232651d0cc70362d31f4f805e7be94dbed6855e8f2";
+    mailcatcher = "${mirror}/sj26/mailcatcher@sha256:572048324658d2198e0a96785cca4f0260f2c4cadb2cb057bd837b9ee0c60533";
+    traefik = "${mirror}/traefik:v3.7.14@sha256:b588cb566045e1ebb185948a8e2456f9705cb915b5f0fb5ee698184233997817";
+  };
+
   network = "penpot";
   netOpt = "--network=${network}";
 
@@ -109,7 +120,7 @@ let
 
   containers = {
     penpot-postgres = {
-      image = "${mirror}/library/postgres:15";
+      image = pinned.postgres;
       environment = {
         POSTGRES_INITDB_ARGS = "--data-checksums";
         POSTGRES_DB = "penpot";
@@ -120,13 +131,13 @@ let
     };
 
     penpot-valkey = {
-      image = "${mirror}/valkey/valkey:8.1";
+      image = pinned.valkey;
       environment.VALKEY_EXTRA_FLAGS = "--maxmemory 128mb --maxmemory-policy volatile-lfu";
       extraOptions = [ netOpt ];
     };
 
     penpot-mailcatch = {
-      image = "${mirror}/sj26/mailcatcher:latest";
+      image = pinned.mailcatcher;
       ports = [ "1080:1080" ];
       extraOptions = [ netOpt ];
     };
@@ -173,29 +184,22 @@ let
       image = penpotImage "frontend";
       dependsOn = [ "penpot-backend" "penpot-exporter" "penpot-mcp" ];
       environment = penpotFlags;
-      labels = {
-        "traefik.enable" = "true";
-        "traefik.docker.network" = network;
-        "traefik.http.routers.penpot.rule" = "PathPrefix(`/`)";
-        "traefik.http.routers.penpot.entrypoints" = "websecure";
-        "traefik.http.routers.penpot.tls" = "true";
-        "traefik.http.services.penpot.loadbalancer.server.port" = "8080";
-      };
+      # 路由不再靠 docker label 自动发现（那需要把 docker.sock 交给 traefik），
+      # 改在 /etc/penpot/traefik-dynamic.yml 中静态声明，见下方。
       extraOptions = [ netOpt assetsMount publicUriOpt ];
     };
 
     traefik = {
-      image = "${mirror}/traefik:latest"; # 需用 latest：旧 tag 的 docker client API 过旧
+      # 只用 file provider：不再挂载 /var/run/docker.sock。docker.sock 等同宿主 root，
+      # traefik 一旦被攻破即可接管整台机器；Penpot 只有一个固定后端，无需自动发现。
+      image = pinned.traefik;
       dependsOn = [ "penpot-frontend" ];
       cmd = [
-        "--providers.docker=true"
-        "--providers.docker.exposedbydefault=false"
         "--providers.file.filename=/etc/traefik/dynamic.yml"
         "--providers.file.watch=true"
         "--entryPoints.websecure.address=:9001"
       ];
       volumes = [
-        "/var/run/docker.sock:/var/run/docker.sock:ro"
         "${certsDir}/penpot.crt:/certs/penpot.crt:ro"
         "${certsDir}/penpot.key:/certs/penpot.key:ro"
         "/etc/penpot/traefik-dynamic.yml:/etc/traefik/dynamic.yml:ro"
@@ -209,8 +213,37 @@ in
   # ── 容器运行时 ────────────────────────────────────────────────────
   virtualisation.docker.enable = true;
 
-  # compose 的默认证书文件（traefik 默认 TLS 证书），非机密，可入 Git
+  # 容器日志有界：json-file 每容器最多 3×10 MB，防止长期运行撑满根分区。
+  virtualisation.docker.daemon.settings = {
+    log-driver = "json-file";
+    log-opts = {
+      max-size = "10m";
+      max-file = "3";
+    };
+  };
+  # 每周清理悬空镜像/已停止容器/无主网络（不加 --all，不删仍有标签的镜像；
+  # 命名卷不受 prune 影响，Penpot 数据卷安全）。
+  virtualisation.docker.autoPrune = {
+    enable = true;
+    dates = "weekly";
+  };
+
+  # traefik 静态路由 + 默认证书（非机密，可入 Git）。
+  # 等价于原先 penpot-frontend 上的 traefik.* label：所有路径 → frontend:8080，走 TLS。
   environment.etc."penpot/traefik-dynamic.yml".text = ''
+    http:
+      routers:
+        penpot:
+          rule: "PathPrefix(`/`)"
+          entryPoints:
+            - websecure
+          service: penpot
+          tls: {}
+      services:
+        penpot:
+          loadBalancer:
+            servers:
+              - url: "http://penpot-frontend:8080"
     tls:
       stores:
         default:
