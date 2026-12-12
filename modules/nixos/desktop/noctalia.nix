@@ -3,9 +3,6 @@ let
   inherit (lib) mkEnableOption mkIf;
   cfg = config.modules.desktop.noctalia;
   system = pkgs.stdenv.hostPlatform.system;
-  # V5 是 meson 编译的原生二进制（C++），不再依赖 quickshell；
-  # 原来为 Qt 6.12 打的两处补丁（quickshellQt612 / noctaliaShellQt612）整段移除，
-  # 旧绑定仍引用已不存在 input 会导致 eval 失败。
   noctaliaPkg = inputs.noctalia.packages.${system}.default;
 in
 {
@@ -16,19 +13,15 @@ in
   };
 
   config = mkIf cfg.enable {
-    # ── 安装 Noctalia 包 + swayidle（空闲锁屏） ──────────────────────
     environment.systemPackages = with pkgs; [
       noctaliaPkg
-      swayidle # 空闲检测 → 自动锁屏
+      swayidle
       tmux # HAO AI 面板的持久会话（收起面板不丢 agent）
     ];
 
-    # ── Noctalia 依赖的服务 ─────────────────────────────────────────────
     services.upower.enable = true;
 
-    # ── 登录界面（Noctalia Greeter）原生统一 ─────────────────────────────
-    # greeter.toml 声明式管理默认会话/用户/光标/键盘；
-    # 外观/壁纸同步（sync.toml）通过 passwordlessSyncUsers 与桌面 Noctalia 解耦共存。
+    # 外观/壁纸经 passwordlessSyncUsers 从桌面 Noctalia 同步
     services.displayManager.noctalia-greeter = {
       enable = true;
       passwordlessSyncUsers = [ myvars.username ];
@@ -46,7 +39,6 @@ in
       };
     };
 
-    # ── Home Manager 集成 ────────────────────────────────────────────────
     home-manager.users.${myvars.username} = {
       programs.noctalia.package = noctaliaPkg;
 
@@ -54,9 +46,7 @@ in
         inputs.noctalia.homeModules.default
       ];
 
-      # ── Niri 配置（直接写 KDL，兼容不支持 programs.niri.settings 的版本）
-      # ⚠／存在用户配置时 niri 不会合并默认键位，必须自带完整键位：
-      # 终端/关窗/焦点/工作区/退出缺一不可，否则登录后无法操作
+      # ⚠ 有用户配置时 niri 不合并默认键位，必须自带完整键位，否则登录后无法操作
       xdg.configFile."niri/config.kdl".text = ''
         // 立即拉起 Noctalia（离线 0s 阻塞）；若开机瞬间 DNS 尚未就绪，后台异步等待并在联网后刷新一次配置。
         spawn-at-startup "noctalia"
@@ -292,8 +282,7 @@ in
         }
       '';
 
-      # ── HAO AI 面板的 tmux 会话配置 ──────────────────────────────────
-      # 只给 AI 面板用（kitty 启动时通过 -f 指定），不影响普通终端。
+      # 仅 AI 面板用（kitty 通过 -f 指定），不影响普通终端
       xdg.configFile."tmux/hao-ai.conf".text = ''
         # 面板形态：不要底部状态栏，保留鼠标与真彩色
         set -g status off
@@ -309,48 +298,40 @@ in
       programs.noctalia = {
         enable = true;
 
-        # V5 配置：V4 的 7 个顶层键按官方 example.toml(v5.6.0) 重新表达。
-        # 壁纸 / 桌面组件默认开，笔记本由 hosts/HAO_OFFLINE 用 mkForce 关掉，
-        # 台式机 HAO_DESKTOP 不受影响。
+        # 键名见官方 example.toml (v5.6.0)；壁纸/桌面组件由 HAO_OFFLINE 用 mkForce 关掉
         settings = {
           shell = {
-            # 界面语言（对应 V4 的 general.language）
             lang = "zh-CN";
           };
 
           theme = {
-            mode = "dark"; # V4 colorSchemes.darkMode
+            mode = "dark";
             source = "builtin";
-            builtin = "Noctalia"; # V4 "Noctalia (default)"
+            builtin = "Noctalia";
             templates = {
               enable_builtin_templates = true;
-              builtin_ids = [ "gtk" ]; # GTK 应用跟随主题（V4 templates.activeTemplates）
+              builtin_ids = [ "gtk" ];
             };
           };
 
           wallpaper = {
-            enabled = lib.mkDefault true; # V4 disableWallpaper=false
-            fill_mode = "crop"; # V4 wallpaper.fillMode
+            enabled = lib.mkDefault true;
+            fill_mode = "crop";
           };
 
           desktop_widgets = {
-            enabled = lib.mkDefault true; # V4 disableDesktopWidgets=false
+            enabled = lib.mkDefault true;
           };
 
-          # ── Dock：关掉 ────────────────────────────────────────────────────
-          # V5 的 dock 即使 auto_hide 也会在屏底留一条"背景 + 模糊"的浮层；
-          # 我们 pinned = []（没有任何固定应用），显示出来只是一条空的磨砂带，
-          # 会被误看成"屏底贴了一块透明板"。niri 上用 Mod+Space 启动器即可。
-          # 想恢复：enabled = true 并从 example.toml 配 pinned。
+          # 关闭：即使 auto_hide 也会在屏底留一条空的磨砂带；用 Mod+Space 启动器即可
           dock = {
             enabled = false;
             position = "bottom";
-            auto_hide = true; # V4 displayMode = "auto_hide"
+            auto_hide = true;
           };
 
           bar.main = {
             position = "top";
-            # ── A+B 视觉升级（v5.6.0 example.toml 的 [bar.main] 键名）──────────
             thickness = 28;
             margin_edge = 8;
             margin_ends = 12;
@@ -360,7 +341,6 @@ in
             background_opacity = 0.85;
             compositor_blur = true;
             shadow = true;
-            # 胶囊（A 的"悬浮感"主体；capsule_* 在 example.toml 里是注释示例键，同属 V5）
             capsule = true;
             capsule_fill = "surface_container";
             capsule_opacity = 0.92;
@@ -378,26 +358,20 @@ in
             ];
           };
 
-          # 面板背后的模糊背板（example.toml [backdrop]；默认 enabled=false，必须显式打开）
           backdrop = {
             enabled = true;
             blur_intensity = 0.5;
             tint_intensity = 0.3;
           };
 
-          # HAO AI 入口：由本地 Luau 插件 hao/ai-agent 提供（见 noctalia-plugins/ai-agent/）。
-          # 显示当前默认 Agent 名，窗口开关事件驱动高亮；左键/右键由插件脚本的
-          # onClick / onRightClick 处理 —— 这里不能再写 actions，绑定会盖掉回调。
+          # 点击由插件的 onClick / onRightClick 处理，这里不能写 actions，否则会覆盖回调
           widget = {
             "hao-agent" = {
               type = "hao/ai-agent:bar";
             };
           };
 
-          # 本地插件源：Nix store 里的只读目录（scan 规则 <dir>/<plugin>/plugin.toml）。
-          # 放在 /etc/nixos/assets/ 下：modules/nixos/desktop 用 mylib.scanPaths 自动导入
-          # 一切 .nix 与子目录，插件数据放在那里会被当模块导入。
-          # enabled 里的 id 来自 plugin.toml 的 id 字段（hao/ai-agent）。
+          # 插件放在 assets/ 而非 modules/nixos/desktop：后者经 scanPaths 会被当模块导入
           plugins = {
             auto_update = "none";
             enabled = [ "hao/ai-agent" ];
