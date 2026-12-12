@@ -1,9 +1,8 @@
 { myvars, pkgs, ... }:
 {
-  # 禁止系统外修改用户
   users.mutableUsers = false;
 
-  # 安全检查：密码哈希必须从 root-only 文件读取，不能进入 Nix store。
+  # 密码哈希必须从 root-only 文件读取，不能进入 Nix store
   assertions = [
     {
       assertion = myvars.passwordHashFile != "";
@@ -21,24 +20,19 @@
     hashedPasswordFile = myvars.passwordHashFile;
     home = "/home/${myvars.username}";
     isNormalUser = true;
-    # 只放与具体服务无关的组；networkmanager / podman / libvirtd 由启用对应服务的
-    # 模块（desktop/networking/network.nix、desktop/virtualisation.nix）自行追加。
+    # 服务相关的组由启用对应服务的模块自行追加
     extraGroups = [
       "wheel"
-      "systemd-journal" # 只读访问全部系统日志（远程调试 journalctl 用）
+      "systemd-journal"
     ];
     shell = pkgs.zsh;
 
-    # 主人主密钥 + 备份密钥在 base 层挂载，保证未启用 hermes-access 的
-    # 虚拟机主机（如 HAO_WSL）也能 SSH 登录
     openssh.authorizedKeys.keys =
       myvars.mainSshAuthorizedKeys ++ myvars.backupSshAuthorizedKeys;
   };
 
   users.users.root = {
-    # root 没有 SSH 密钥且 PermitRootLogin=no，日常维护统一走 admin + sudo。
-    # root 不能锁死：emergency/rescue 模式的 sulogin 只认 root 密码。
-    # 复用 admin 的口令——知道它的人本来就能 sudo，不扩大权限。
+    # 不能锁死 root：emergency 模式的 sulogin 只认 root 密码。复用 admin 口令不扩大权限。
     hashedPasswordFile = myvars.passwordHashFile;
   };
 }

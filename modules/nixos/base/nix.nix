@@ -1,41 +1,31 @@
 { lib, myvars, pkgs, ... }:
 {
-  # ── 许可：允许 unfree 包（NVIDIA 驱动 / Steam / Proton / Wine） ──
   nixpkgs.config.allowUnfree = true;
 
-  # Nix 自身设置
   nix = {
     settings = {
-      # 二进制缓存（与 flake.nix nixConfig 共用 myvars 定义；mkForce 避免与 NixOS 默认 cache.nixos.org/ 重复叠加）
+      # mkForce 避免与 NixOS 默认的 cache.nixos.org/ 重复叠加
       substituters = lib.mkForce myvars.cachixSubstituters;
       trusted-public-keys = lib.mkForce myvars.cachixTrustedPublicKeys;
 
-      # 保持 Nix 默认的关闭状态；开启会用硬链接去重 store 文件，节省磁盘，
-      # 但也增加文件扫描开销，可按本机磁盘空间和构建耗时决定。
       auto-optimise-store = false;
 
       experimental-features = [ "nix-command" "flakes" ];
-      # trusted-users 等同 root：保持默认 [ "root" ]，不含 wheel，admin 的 Agent
-      # 不能借此提权；hermes-access 启用时追加 hermes。
+      # 不设 trusted-users：它等同 root，wheel 加入会让 admin 的 Agent 借此提权
 
-      # 国内网络优化：超时缩短，避免因国际连接卡死
+      # 缩短超时，避免国际连接卡死
       download-attempts = 3;
       connect-timeout = 10;
 
-      # 磁盘兜底：构建/下载过程中可用空间低于 5 GiB 时，Nix 自动回收
-      # 不可达路径直到腾出 20 GiB，避免根分区写满导致系统激活失败。
+      # 防止根分区写满导致激活失败
       min-free = 5 * 1024 * 1024 * 1024;
       max-free = 20 * 1024 * 1024 * 1024;
     };
 
-    # 不再按时间自动 GC：旧代由下方的容量触发服务统一管理，
-    # 避免“7 天前”规则在容量仍有富余时提前删掉可回滚的版本。
+    # 不按时间 GC，以免容量富余时也删掉可回滚的版本；由下方按容量清理
   };
 
-  # ── 按容量自动清理系统代 ────────────────────────────────────────────
-  # 策略：/nix/store 未超过 50 GiB 时保留全部 generation（回滚深度优先）；
-  # 超过后从最旧的 generation 开始删除并回收 dead paths，直到回到 50 GiB
-  # 以内；始终保留当前代和上一代，且检测到 Nix 构建进行中时跳过。
+  # store 超过 50 GiB 时从最旧的系统代删起，始终保留当前代和上一代，构建进行中则跳过
   systemd.services.nixos-generation-prune = {
     description = "Prune old NixOS generations when the store exceeds 50 GiB";
     path = with pkgs; [ nix coreutils procps gawk gnused sqlite util-linux ];
@@ -121,19 +111,9 @@
     };
   };
 
-  # ── Nix daemon 代理（自动切换，不再硬依赖 Clash） ──────────────────
-  # TUNA/USTC 镜像直连；回退到 cache.nixos.org、cachix 或 GitHub 时最好走本地
-  # Clash Verge（mixed-port 7897），否则国际链路实测只有 20–30 KB/s。
-  # 但 Clash Verge 是图形客户端，只在登录后运行：合盖服务器重启后无人登录，
-  # 写死代理会让所有非镜像下载直接失败。因此代理改为运行时探测：
-  #   * /run/nix-daemon-proxy.env 由下面的 nix-daemon-proxy-detect 生成；
-  #     7897 可连 → 写入代理变量，不可连 → 写空文件（直连）。
-  #   * 定时复查；状态变化且 daemon 空闲（没有客户端连接）时才重启 daemon，
-  #     不会打断进行中的构建。繁忙时只留下 /run/nix-daemon-proxy.pending 标记，
-  #     env 文件始终保持最新（daemon 因任何原因重启都会读到正确值）。
-  #   * 首次 socket 激活早于本服务时 env 文件尚不存在，EnvironmentFile 的 "-"
-  #     前缀使其按直连启动——开机阶段 Clash 必然未运行，结论与探测结果相同；
-  #     若用 Before=nix-daemon.socket 强行排序，会与 basic.target 形成依赖环。
+  # nix-daemon 代理按运行时探测：Clash Verge 是图形客户端，无人登录时不运行，写死代理会让非镜像下载全失败。
+  # 首次 socket 激活时 env 文件可能还不存在，"-" 前缀让其按直连启动（开机时 Clash 本就未运行）；
+  # 不能用 Before=nix-daemon.socket 排序，会与 basic.target 形成依赖环。
   systemd.services.nix-daemon.serviceConfig.EnvironmentFile = "-/run/nix-daemon-proxy.env";
 
   systemd.services.nix-daemon-proxy-detect = {

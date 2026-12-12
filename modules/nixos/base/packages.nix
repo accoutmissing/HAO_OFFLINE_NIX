@@ -1,14 +1,13 @@
 { pkgs, ... }:
 {
   environment.systemPackages = with pkgs; [
-    # 系统工具
     git
     curl
     wget
     vim
     htop
     btop
-    fastfetch # 系统信息概览
+    fastfetch
     tree
     unzip
     zip
@@ -29,7 +28,7 @@
     git.enable = true;
     zsh = {
       enable = true;
-      # 关闭系统级 /etc/zshrc 无缓存 compinit，统一由 Home Manager 24h 缓存接管
+      # 系统级 compinit 无缓存，交给 Home Manager 的 24h 缓存
       enableCompletion = false;
       promptInit = "";
     };

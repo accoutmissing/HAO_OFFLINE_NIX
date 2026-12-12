@@ -3,7 +3,7 @@ let
   inherit (lib) mkEnableOption mkIf;
   cfg = config.modules.desktop.hermes-access;
 
-  # EasyTier hao_link 网段。hermes 只能从这里登录，内网断开即无任何权限。
+  # hermes 只能从 EasyTier 网段登录
   intranetPattern = "10.144.144.*";
 in
 {
@@ -12,10 +12,8 @@ in
   };
 
   config = mkIf cfg.enable {
-    # ── hermes：唯一拥有免密 root 的账户 ────────────────────────────
-    # admin（以及本机以 admin 运行的 Agent）sudo 需要密码；root 权限只能经
-    # 内网 SSH 登录 hermes 获得。三道门：密钥 from=、sshd AllowUsers、
-    # 账户本身无密码（只能公钥登录）。
+    # 唯一免密 root 的账户，使本机以 admin 运行的 Agent 无法提权。
+    # 三道门：密钥 from=、sshd AllowUsers、账户无密码（只能公钥登录）。
     users.users.hermes = {
       isNormalUser = true;
       description = "Hermes remote agent (intranet only)";
@@ -35,8 +33,7 @@ in
 
     nix.settings.trusted-users = [ "hermes" ];
 
-    # ── EasyTier 组网 ───────────────────────────────────────────────
-    # 密钥与 peer 由 root-only EnvironmentFile 注入；文件缺失时服务不启动。
+    # 密钥与 peer 由 root-only EnvironmentFile 注入；文件缺失时服务不启动
     services.easytier = {
       enable = true;
 

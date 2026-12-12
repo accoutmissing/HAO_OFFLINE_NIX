@@ -1,6 +1,5 @@
 { pkgs, ... }:
 {
-  # ── 字体 ────────────────────────────────────────────────────────────
   fonts = {
     enableDefaultPackages = false;
     fontDir.enable = true;

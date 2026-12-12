@@ -1,62 +1,46 @@
-# ── NVIDIA RTX 4070 Super 配置 ─────────────────────────────────
-# 台式机直出模式（无 Optimus），显示器直接插显卡
-# 默认独显全时工作，不需要 prime-offload 省电模式
+# RTX 4070 Super 直出（无 Optimus）
 
 { pkgs, ... }:
 
 {
   environment.systemPackages = with pkgs; [
-    nvtop # GPU 监控（支持全系 GPU）
-    # nvidia-prime 包已在 nixos-unstable 中移除，prime-run 由
-    # hardware.nvidia.prime.offload.enableOffloadCmd 内置提供
+    nvtop
   ];
 
-  # ── NVIDIA 驱动 ─────────────────────────────────────────────────────
   hardware.nvidia = {
-    # 显式锁定生产分支：不随 nixpkgs 把 stable 指向新大版本而被动升级，
-    # 升级驱动大版本变成一次有意的改动（CI 会针对锁定内核编译该模块）。
+    # 不随 nixpkgs 的 stable 被动升级大版本
     branch = "production";
     modesetting.enable = true;
     powerManagement.enable = true;
     powerManagement.finegrained = false;
 
-    # RTX 4070 Super 是 Ada Lovelace 架构，支持 open kernel module
-    # 若遇到稳定性问题，改为 open = false 切回 proprietary
+    # Ada 支持 open 模块；不稳定时改回 false
     open = true;
 
-    nvidiaSettings = true; # nvidia-settings GUI
+    nvidiaSettings = true;
   };
 
-  # ── 图形栈（24.11 起 hardware.opengl 更名为 hardware.graphics） ────
   hardware.graphics = {
     enable = true;
     enable32Bit = true; # Steam 需要 32 位 GL
-    # VA-API 硬解：4070S 无核显，只能走 NVIDIA 的 NVDEC 后端
+    # 无核显，VA-API 只能走 NVDEC
     extraPackages = with pkgs; [
       nvidia-vaapi-driver
     ];
   };
 
-  # 让 libva 走 NVIDIA 后端，并直接用 NVDEC（不经 EGL/GL 中转）。
-  # 需要 hardware.nvidia.modesetting.enable = true（已在上面开启）。
+  # 需要 modesetting
   environment.sessionVariables = {
     LIBVA_DRIVER_NAME = "nvidia";
     NVD_BACKEND = "direct";
   };
 
-  # ── 挂起时显存转存位置 ───────────────────────────────────────────────
-  # powerManagement.enable 会打开 NVreg_PreserveVideoMemoryAllocations，挂起时把
-  # 显存内容写到 NVreg_TemporaryFilePath；未设置时落在 /tmp，而 /tmp 是 8G 的
-  # tmpfs（core.nix），12 GB 显存吃满时转存失败 → 挂起失败或唤醒后花屏/黑屏。
-  # 改到磁盘上的 /var/tmp（Btrfs 根分区，空间充足）。
+  # 挂起时显存转存默认落在 /tmp（8G tmpfs），12 GB 显存会转存失败导致唤醒花屏/黑屏
   boot.extraModprobeConfig = ''
     options nvidia NVreg_TemporaryFilePath=/var/tmp
   '';
 
-  # ── niri（Wayland 合成器）+ NVIDIA 显存占用 ─────────────────────────
-  # NVIDIA 驱动默认为合成器保留很大的空闲缓冲池，niri 会因此长期多占
-  # 1 GB 左右显存（12 GB 卡上直接挤占游戏可用量）。按 niri 官方 wiki 给
-  # niri 进程套用应用 profile，把 GLVidHeapReuseRatio 设为 0。
+  # 驱动默认为合成器保留大缓冲池，niri 会多占约 1 GB 显存（见 niri wiki）
   environment.etc."nvidia/nvidia-application-profiles-rc.d/50-limit-free-buffer-pool-in-wayland-compositors.json".text =
     builtins.toJSON {
       rules = [
@@ -81,6 +65,5 @@
       ];
     };
 
-  # 驱动列表
   services.xserver.videoDrivers = [ "nvidia" ];
 }
