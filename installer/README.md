@@ -8,7 +8,7 @@ Omarchy 的开箱即用路径，但安装目标仍完全由本仓库的 Flake、
 - UEFI 启动。
 - `HAO_DESKTOP` 与 `HAO_OFFLINE` 两个硬件配置。
 - 仅支持整盘安装，最小目标磁盘 64 GiB。
-- GPT、512 MiB ESP、Btrfs `@` 与 `@home` 子卷。
+- GPT、1 GiB ESP、Btrfs `@` 与 `@home` 子卷。
 - 安装前显示磁盘路径、容量和型号，并要求输入 `ERASE <磁盘名>`。
 - 无法唯一识别安装介质时停止；擦盘前再次确认目标磁盘身份。
 - 默认以 Cage + Kitty 显示中文向导，显卡无法启动图形界面时退回英文 VT；维修终端仍保留在 tty2。

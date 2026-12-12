@@ -28,6 +28,17 @@
   hardware.graphics = {
     enable = true;
     enable32Bit = true; # Steam 需要 32 位 GL
+    # VA-API 硬解：4070S 无核显，只能走 NVIDIA 的 NVDEC 后端
+    extraPackages = with pkgs; [
+      nvidia-vaapi-driver
+    ];
+  };
+
+  # 让 libva 走 NVIDIA 后端，并直接用 NVDEC（不经 EGL/GL 中转）。
+  # 需要 hardware.nvidia.modesetting.enable = true（已在上面开启）。
+  environment.sessionVariables = {
+    LIBVA_DRIVER_NAME = "nvidia";
+    NVD_BACKEND = "direct";
   };
 
   # 驱动列表

@@ -13,16 +13,9 @@ _:
     "119.29.29.29"
   ];
 
-  # ── Intel Wireless-AC 9462 (CNVi) 稳定性 ───────────────────────────
-  # 该卡会在省电状态切换/漫游时反复出现 802.11 认证超时，严重时 iwlwifi
-  # 固件 ADVANCED_SYSASSERT / NMI_INTERRUPT_LMAC_FATAL 崩溃（wlo1 直接
-  # 消失，只能冷启动恢复）。9000 系列固件 API 46 已是最后一版、无法再
-  # 升级，只能减少触发条件：关掉 NM 和驱动两层的 WiFi 省电，并让 iwlmvm
-  # 常驻 active 电源档，避免固件反复进入低功耗状态。
+  # ── WiFi 省电（通用） ───────────────────────────────────────────────
+  # 关闭 NetworkManager 这一层的 WiFi 省电：漫游/省电切换常导致 802.11
+  # 认证超时，个别网卡（如 Intel 9462）还会触发固件崩溃。驱动层的模块
+  # 参数是网卡专属的，不放在全局桌面模块里，见 hosts/<host>/default.nix。
   networking.networkmanager.wifi.powersave = false; # false = 禁用省电（nixpkgs 26.11 起为布尔）
-
-  boot.extraModprobeConfig = ''
-    options iwlwifi power_save=0 uapsd_disable=3
-    options iwlmvm power_scheme=1
-  '';
 }

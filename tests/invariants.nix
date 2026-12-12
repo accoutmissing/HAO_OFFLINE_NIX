@@ -105,6 +105,14 @@ let
         && (import ../hosts/HAO_DESKTOP/disko-config.nix) == (import ../installer/disko-full-disk.nix { });
       msg = "Host disko-config.nix drifted from installer/disko-full-disk.nix";
     }
+    {
+      # ESP 必须是 1G：512M 在本仓库的多代内核 + initrd 下经常写满。
+      id = "repo:installer-esp-1g";
+      ok =
+        (import ../installer/disko-full-disk.nix { }).disko.devices.disk.main.content.partitions.ESP.size
+        == "1G";
+      msg = "installer/disko-full-disk.nix ESP must stay 1G";
+    }
   ];
 
   # 单主机通用不变量
@@ -338,6 +346,31 @@ let
       ok = desktop.hardware.nvidia.open == true
         && lib.hasPrefix "6.18." desktop.boot.kernelPackages.kernel.version;
       msg = "HAO_DESKTOP must keep nvidia.open=true and Linux 6.18 LTS";
+    }
+    {
+      # 13600KF 无核显，硬解只能走 nvidia-vaapi-driver（NVDEC）。
+      id = "HAO_DESKTOP:nvidia-vaapi-hwdec";
+      ok = builtins.elem pkgs.nvidia-vaapi-driver desktop.hardware.graphics.extraPackages
+        && (desktop.environment.sessionVariables.LIBVA_DRIVER_NAME or "") == "nvidia"
+        && (desktop.environment.sessionVariables.NVD_BACKEND or "") == "direct";
+      msg = "HAO_DESKTOP must enable nvidia-vaapi-driver with LIBVA_DRIVER_NAME=nvidia and NVD_BACKEND=direct";
+    }
+    {
+      # 9462 的 iwlwifi/iwlmvm 模块参数只对笔记本有意义，不能留在全局桌面模块里。
+      id = "HAO_OFFLINE:iwlwifi-modprobe-scoped-to-laptop";
+      ok =
+        lib.hasInfix "options iwlwifi power_save=0 uapsd_disable=3" (laptop.boot.extraModprobeConfig or "")
+        && lib.hasInfix "options iwlmvm power_scheme=1" (laptop.boot.extraModprobeConfig or "")
+        && !(lib.hasInfix "iwlwifi" (desktop.boot.extraModprobeConfig or ""))
+        && !(lib.hasInfix "iwlmvm" (desktop.boot.extraModprobeConfig or ""));
+      msg = "iwlwifi/iwlmvm modprobe options must live in hosts/HAO_OFFLINE only, not the shared desktop module";
+    }
+    {
+      # 旧笔记本 /boot 仍是 512M，保留代数必须收紧（core.nix lib.mkDefault 5）。
+      id = "boot:systemd-boot-configuration-limit-5";
+      ok = (laptop.boot.loader.systemd-boot.configurationLimit or 99) <= 5
+        && (desktop.boot.loader.systemd-boot.configurationLimit or 99) <= 5;
+      msg = "systemd-boot configurationLimit must be <= 5 generations on both desktops";
     }
     {
       id = "HAO_WSL:uid-getty-and-hindsight-init-guards";

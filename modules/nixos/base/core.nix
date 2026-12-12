@@ -7,7 +7,9 @@
   # ── systemd-boot 配置（用 mkDefault 允许 host 层覆盖，如切换 GRUB） ──
   boot.loader.systemd-boot = {
     enable = lib.mkDefault true;
-    configurationLimit = lib.mkDefault 10;
+    # 只保留最近 5 代内核/initrd：配合 installer 的 1G ESP；即便旧机器
+    # 仍是 512M /boot（已装好的笔记本），也不会因代数过多撑爆 ESP。
+    configurationLimit = lib.mkDefault 5;
     consoleMode = lib.mkDefault "keep"; # 0/keep 最兼容，避免 4K 屏无信号
   };
 
