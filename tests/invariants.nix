@@ -386,7 +386,7 @@ let
           id = "${name}:no-mkforce-for-optional-desktop-services";
           ok = !(lib.hasInfix "mkForce" (builtins.readFile (../hosts + "/${name}/default.nix")))
             || !(builtins.any (o: lib.hasInfix o (builtins.readFile (../hosts + "/${name}/default.nix")))
-              [ "bluetooth.enable = lib.mkForce" "printing.enable = lib.mkForce" "fwupd.enable = lib.mkForce" "modemmanager.enable = lib.mkForce" ]);
+            [ "bluetooth.enable = lib.mkForce" "printing.enable = lib.mkForce" "fwupd.enable = lib.mkForce" "modemmanager.enable = lib.mkForce" ]);
           msg = "Optional desktop services must be overridable without lib.mkForce";
         }
         {
@@ -565,10 +565,11 @@ let
     }
     {
       id = "HAO_WSL:hindsight-env-check-and-sandbox";
-      ok = lib.all (svc:
-        let sc = wsl.systemd.services.${svc}.serviceConfig;
-        in (sc.NoNewPrivileges or false) && (sc.PrivateTmp or false)
-          && lib.hasInfix "hindsight-check-env" (toString (sc.ExecStartPre or "")))
+      ok = lib.all
+        (svc:
+          let sc = wsl.systemd.services.${svc}.serviceConfig;
+          in (sc.NoNewPrivileges or false) && (sc.PrivateTmp or false)
+            && lib.hasInfix "hindsight-check-env" (toString (sc.ExecStartPre or "")))
         [ "hindsight" "hindsight-cp" ];
       msg = "Hindsight services must verify the env file is root:root 0600 and run sandboxed";
     }
