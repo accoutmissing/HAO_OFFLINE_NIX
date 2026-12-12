@@ -6,6 +6,12 @@
       enable = true;
       dockerCompat = true; # 兼容 docker 命令
       defaultNetwork.settings.dns_enabled = true;
+      # 每周清理悬空镜像、已停止容器和无主网络，防止 /var/lib/containers 只增不减。
+      # 不加 --all：仍被标记的镜像（即便暂未运行）不会被删。
+      autoPrune = {
+        enable = true;
+        dates = "weekly";
+      };
     };
 
     # 虚拟机

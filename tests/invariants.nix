@@ -351,6 +351,28 @@ let
           msg = "nixos-generation-prune must skip the current generation and trim Home Manager generations";
         }
         {
+          # path: 模式求值会把仓库内的 secrets/ 复制进全员可读的 store。
+          id = "${name}:secrets-staging-outside-repo";
+          ok = builtins.any (a: lib.hasInfix "当前以 path: 模式求值" a.message) cfg.assertions
+            && lib.hasInfix ".config/hao-secrets" (builtins.readFile ../scripts/setup.sh)
+            && lib.hasInfix ".config/hao-secrets" (builtins.readFile ../scripts/install-secrets.sh);
+          msg = "Secrets staging must live outside the repository (~/.config/hao-secrets), with a path:-mode guard";
+        }
+        {
+          id = "${name}:kernel-hardening-and-ssh-allowlist";
+          ok = (cfg.boot.kernel.sysctl."kernel.kptr_restrict" or 0) >= 1
+            && (cfg.boot.kernel.sysctl."kernel.dmesg_restrict" or 0) == 1
+            && (cfg.boot.kernel.sysctl."net.ipv4.conf.all.accept_redirects" or 1) == 0
+            && (cfg.services.openssh.settings.AllowUsers or null) == [ myvars.username ];
+          msg = "Kernel hardening sysctls and SSH AllowUsers=[admin] must stay in place";
+        }
+        {
+          id = "${name}:zram-vm-tuning";
+          ok = (cfg.boot.kernel.sysctl."vm.swappiness" or 60) > 100
+            && (cfg.boot.kernel.sysctl."vm.page-cluster" or 3) == 0;
+          msg = "zram hosts need vm.swappiness > 100 and vm.page-cluster = 0";
+        }
+        {
           id = "${name}:disko-labels-match-hardware-config";
           ok = lib.all (lbl: builtins.elem lbl diskoLabels) fsLabels;
           msg = "fileSystems by-label (${builtins.toJSON fsLabels}) not subset of disko labels (${builtins.toJSON diskoLabels})";

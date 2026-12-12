@@ -2,7 +2,18 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SOURCE_DIR="$REPO_ROOT/secrets"
+# 暂存目录与 scripts/setup.sh 一致：位于仓库外（见 setup.sh 顶部说明）。
+# 以 sudo 运行时 $HOME 可能是 root 的家目录，因此按调用者解析。
+invoking_home="$HOME"
+if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+  invoking_home="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
+fi
+SOURCE_DIR="${HAO_SECRETS_DIR:-$invoking_home/.config/hao-secrets}"
+LEGACY_DIR="$REPO_ROOT/secrets"
+if [ ! -d "$SOURCE_DIR" ] && [ -d "$LEGACY_DIR" ]; then
+  echo "警告：仍在使用仓库内的 $LEGACY_DIR；请以普通用户运行 bash scripts/setup.sh 迁移到 $SOURCE_DIR。" >&2
+  SOURCE_DIR="$LEGACY_DIR"
+fi
 TARGET_ROOT="/"
 PENPOT_REQUIRED=0
 ROTATE_PENPOT_DB=0

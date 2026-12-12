@@ -71,6 +71,18 @@
       securityPackageModule = { pkgs, ... }: {
         nixpkgs.overlays = [ securityOverlay ];
         nix.package = pkgs.nixVersions.stable;
+        # git 模式的 flake 不包含被忽略的 secrets/；若这里能看到它，说明正以
+        # `path:` 模式求值，整个目录（含密码哈希/密钥）已被复制进全员可读的 store。
+        assertions = [
+          {
+            assertion = !(builtins.pathExists ./secrets);
+            message = ''
+              ⛔ 仓库内存在 secrets/，且当前以 path: 模式求值：其中的凭据已被复制进
+              全员可读的 /nix/store。请运行 bash scripts/setup.sh 把它迁到
+              ~/.config/hao-secrets，轮换泄漏的凭据，然后 sudo nix-collect-garbage。
+            '';
+          }
+        ];
       };
       pkgs = import nixpkgs {
         inherit system;

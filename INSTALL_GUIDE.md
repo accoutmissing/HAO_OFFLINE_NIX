@@ -36,15 +36,15 @@ lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINT
 git clone https://github.com/accoutmissing/HAO_OFFLINE_NIX.git ~/nixos-config
 cd ~/nixos-config
 
-# 生成用户密码哈希（不会进入 Git / Nix store）
+# 生成用户密码哈希（暂存在仓库外的 ~/.config/hao-secrets，不会进入 Git / Nix store）
 bash scripts/setup.sh
 
 # 自动分区并挂载到 /mnt（按需用 --argstr device 替换 /dev/nvme0n1）
 sudo nix --extra-experimental-features 'nix-command flakes' run .#disko -- \
   --mode disko --argstr device /dev/nvme0n1 installer/disko-full-disk.nix
 
-# 写入 root-only 密码文件到目标根目录 /mnt
-sudo bash scripts/install-secrets.sh --root /mnt
+# 写入 root-only 密码文件到目标根目录 /mnt（目标根目录是位置参数）
+sudo bash scripts/install-secrets.sh /mnt
 
 # 安装系统（台式机改为 .#HAO_DESKTOP）
 sudo nixos-install --flake .#HAO_OFFLINE --no-root-passwd
@@ -78,7 +78,7 @@ sudo mount /dev/nvme0n1p1 /mnt/boot
 git clone https://github.com/accoutmissing/HAO_OFFLINE_NIX.git ~/nixos-config
 cd ~/nixos-config
 bash scripts/setup.sh
-sudo bash scripts/install-secrets.sh --root /mnt
+sudo bash scripts/install-secrets.sh /mnt
 
 # 生成真实分区映射（注意检查 /boot 对应 Windows EFI 分区 UUID）
 sudo nixos-generate-config --root /mnt --show-hardware-config \

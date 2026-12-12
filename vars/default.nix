@@ -30,7 +30,8 @@ in
   hostname = null;
 
   # 敏感内容只在系统激活/服务启动时读取，不能作为 Nix 值进入 world-readable store。
-  # 安装前运行 scripts/setup.sh，再以 root 执行 scripts/install-secrets.sh。
+  # 安装前运行 scripts/setup.sh（暂存于仓库外 ~/.config/hao-secrets），
+  # 再以 root 执行 scripts/install-secrets.sh。
   passwordHashFile = "/var/lib/hao-secrets/admin-password-hash";
   easytierEnvironmentFile = "/var/lib/hao-secrets/easytier.env";
 
