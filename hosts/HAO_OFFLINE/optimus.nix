@@ -52,10 +52,37 @@
     __VK_LAYER_NV_optimus = "NVIDIA_only";
   };
 
-  # 笔记本内屏物理直连 Intel UHD 630；锁定登录合成器只打开核显 DRM 节点，
-  # 避免接触服务器档 modeset=0 的 GTX 1060（card0）。
-  systemd.services.greetd.environment.WLR_DRM_DEVICES =
-    "/dev/dri/by-path/pci-0000:00:02.0-card";
+  # 笔记本内屏物理直连 Intel UHD 630；让登录合成器（noctalia-greeter，基于
+  # wlroots）只打开核显 KMS 节点，不去碰 GTX 1060。
+  # ⚠ WLR_DRM_DEVICES 是「冒号分隔」的列表（wlroots: strtok_r(..., ":")），
+  # 不能直接写 /dev/dri/by-path/pci-0000:00:02.0-card——它会被拆成三段、
+  # 一个设备都打不开，greeter 起不来。这里用 udev 生成不含冒号的稳定别名，
+  # 并让 greetd 等这个设备出现；别名万一缺失，包装脚本退回 wlroots 自动探测，
+  # 而不是带着无效设备列表黑屏。
+  services.udev.extraRules = ''
+    SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNELS=="0000:00:02.0", SYMLINK+="dri/igpu", TAG+="systemd"
+  '';
+  systemd.services.greetd = {
+    wants = [ "dev-dri-igpu.device" ];
+    after = [ "dev-dri-igpu.device" ];
+  };
+  services.greetd.settings.default_session.command =
+    let
+      greeterCfg = config.services.displayManager.noctalia-greeter;
+      session = lib.getExe' greeterCfg.package "noctalia-greeter-session";
+    in
+    "${pkgs.writeShellScript "noctalia-greeter-session-igpu" ''
+      if [ -e /dev/dri/igpu ]; then
+        export WLR_DRM_DEVICES=/dev/dri/igpu
+      fi
+      exec ${session} ${lib.escapeShellArgs greeterCfg.extraArgs}
+    ''}";
+
+  # ── 核显硬件视频解码（UHD 630 / Gen9.5 → iHD） ─────────────────────
+  # Mesa 不含 Intel 的 VA-API 驱动；不装 intel-media-driver 时浏览器/mpv
+  # 只能软解或唤醒独显。日常桌面跑在核显上，所以 libva 默认走 iHD。
+  hardware.graphics.extraPackages = [ pkgs.intel-media-driver ];
+  environment.sessionVariables.LIBVA_DRIVER_NAME = "iHD";
 
   # 驱动列表（nvidia 驱动同时处理 NVIDIA 和 Intel）
   services.xserver.videoDrivers = [ "nvidia" ];

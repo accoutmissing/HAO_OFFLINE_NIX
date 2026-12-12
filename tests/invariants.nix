@@ -1,6 +1,6 @@
 # 全主机属性测试与历史 Bug 回归不变量套件
 # 覆盖全部 6 个 nixosConfigurations 与全量历史真实故障，纯 Nix 求值 + 零 VM 秒级验收。
-{ lib, pkgs, configurations, myvars, flakeCheckNames ? [ ] }:
+{ lib, pkgs, configurations, myvars, repoRoot, flakeCheckNames ? [ ] }:
 
 let
   allHosts = configurations;
@@ -93,6 +93,13 @@ let
       id = "repo:ci-check-yml-covers-all-flake-checks";
       ok = lib.all (chk: lib.hasInfix ".#checks.x86_64-linux.${chk}" checkYmlText) flakeCheckNames;
       msg = "Some flake checks are missing from .github/workflows/check.yml: ${builtins.toJSON flakeCheckNames}";
+    }
+    {
+      # 两台主机的 NVIDIA 内核模块都必须针对锁定内核真正编译，而不只是求值。
+      id = "repo:ci-builds-every-nvidia-module";
+      ok = lib.hasInfix "HAO_OFFLINE.config.hardware.nvidia.package.mod" checkYmlText
+        && lib.hasInfix "HAO_DESKTOP.config.hardware.nvidia.package.open" checkYmlText;
+      msg = "check.yml must build the NVIDIA kernel module of both HAO_OFFLINE (proprietary) and HAO_DESKTOP (open)";
     }
     {
       id = "repo:ci-all-actions-sha-pinned";
@@ -300,6 +307,50 @@ let
           msg = "Desktop host should use top-level pkgs.nvtop instead of deprecated nvtopPackages.*";
         }
         {
+          # root 必须能进 emergency shell（sulogin 只认 root 密码），但密码只来自
+          # root-only 文件，且 SSH 永远不允许 root。
+          id = "${name}:root-rescue-shell-available";
+          ok = (cfg.users.users.root.hashedPassword or null) != "!"
+            && lib.hasPrefix "/var/lib/hao-secrets/" (cfg.users.users.root.hashedPasswordFile or "")
+            && (cfg.services.openssh.settings.PermitRootLogin or "") == "no"
+            && cfg.systemd.enableEmergencyMode;
+          msg = "root must have a rescue password from /var/lib/hao-secrets (emergency mode) and stay barred from SSH";
+        }
+        {
+          id = "${name}:systemd-boot-editor-disabled";
+          ok = !cfg.boot.loader.systemd-boot.editor;
+          msg = "systemd-boot editor allows an init=/bin/sh root bypass; keep it disabled";
+        }
+        {
+          id = "${name}:greetd-auto-restart";
+          ok = cfg.services.greetd.restart;
+          msg = "greetd must restart after a greeter crash, otherwise the machine is left on a black tty";
+        }
+        {
+          id = "${name}:memory-and-disk-pressure-guards";
+          ok = cfg.systemd.oomd.enable && cfg.systemd.oomd.enableUserSlices
+            && (cfg.nix.settings.min-free or 0) > 0
+            && (cfg.nix.settings.max-free or 0) > (cfg.nix.settings.min-free or 0)
+            && cfg.services.btrfs.autoScrub.enable
+            && cfg.services.smartd.enable;
+          msg = "Need systemd-oomd user slices, Nix min-free/max-free, monthly Btrfs scrub and smartd";
+        }
+        {
+          # 代理由 nix-daemon-proxy-detect 运行时写入 EnvironmentFile；静态写死会在
+          # Clash 未运行时让所有非镜像下载失败。
+          id = "${name}:nix-daemon-proxy-not-hardcoded";
+          ok = !(cfg.systemd.services.nix-daemon.environment ? http_proxy)
+            && !(cfg.systemd.services.nix-daemon.environment ? https_proxy)
+            && cfg.systemd.services ? nix-daemon-proxy-detect;
+          msg = "nix-daemon proxy must be auto-detected at runtime, never hardcoded in its environment";
+        }
+        {
+          id = "${name}:prune-protects-current-and-trims-hm";
+          ok = lib.hasInfix "home-manager" pruneScript
+            && lib.hasInfix "Keeping current generation" pruneScript;
+          msg = "nixos-generation-prune must skip the current generation and trim Home Manager generations";
+        }
+        {
           id = "${name}:disko-labels-match-hardware-config";
           ok = lib.all (lbl: builtins.elem lbl diskoLabels) fsLabels;
           msg = "fileSystems by-label (${builtins.toJSON fsLabels}) not subset of disko labels (${builtins.toJSON diskoLabels})";
@@ -315,10 +366,21 @@ let
 
   specificChecks = [
     {
-      id = "HAO_OFFLINE:greeter-pinned-to-igpu";
-      ok = (laptop.systemd.services.greetd.environment.WLR_DRM_DEVICES or "")
-        == "/dev/dri/by-path/pci-0000:00:02.0-card";
-      msg = "HAO_OFFLINE greetd must pin WLR_DRM_DEVICES to Intel iGPU (avoid modeset=0 dGPU)";
+      # WLR_DRM_DEVICES 以冒号分隔；by-path 名称自带冒号会让 greeter 打不开任何
+      # GPU（2026-12 修复的回归）。核显改用 udev 别名 /dev/dri/igpu + 包装脚本。
+      id = "HAO_OFFLINE:greeter-pinned-to-igpu-alias";
+      ok = !(laptop.systemd.services.greetd.environment ? WLR_DRM_DEVICES)
+        && lib.hasInfix ''KERNELS=="0000:00:02.0"'' laptop.services.udev.extraRules
+        && lib.hasInfix ''SYMLINK+="dri/igpu"'' laptop.services.udev.extraRules
+        && lib.hasInfix "noctalia-greeter-session-igpu" laptop.services.greetd.settings.default_session.command
+        && builtins.elem "dev-dri-igpu.device" laptop.systemd.services.greetd.after;
+      msg = "HAO_OFFLINE greeter must pin the iGPU via the colon-free /dev/dri/igpu udev alias";
+    }
+    {
+      id = "HAO_OFFLINE:igpu-vaapi-ihd";
+      ok = builtins.elem pkgs.intel-media-driver laptop.hardware.graphics.extraPackages
+        && (laptop.environment.sessionVariables.LIBVA_DRIVER_NAME or "") == "iHD";
+      msg = "HAO_OFFLINE UHD 630 needs intel-media-driver with LIBVA_DRIVER_NAME=iHD for hardware video decode";
     }
     {
       id = "HAO_OFFLINE:pascal-proprietary-580-and-6.18";
@@ -346,6 +408,26 @@ let
       ok = desktop.hardware.nvidia.open == true
         && lib.hasPrefix "6.18." desktop.boot.kernelPackages.kernel.version;
       msg = "HAO_DESKTOP must keep nvidia.open=true and Linux 6.18 LTS";
+    }
+    {
+      id = "HAO_DESKTOP:nvidia-production-branch-and-niri-vram-profile";
+      ok = desktop.hardware.nvidia.branch == "production"
+        && desktop.environment.etc ? "nvidia/nvidia-application-profiles-rc.d/50-limit-free-buffer-pool-in-wayland-compositors.json";
+      msg = "HAO_DESKTOP must pin the production NVIDIA branch and limit niri's free buffer pool";
+    }
+    {
+      # 16 GB 单条内存：不能让 Nix 开 20×20 的并发。
+      id = "HAO_DESKTOP:bounded-build-parallelism-for-16g";
+      ok = builtins.isInt desktop.nix.settings.max-jobs
+        && desktop.nix.settings.max-jobs * desktop.nix.settings.cores <= 24;
+      msg = "HAO_DESKTOP has 16 GB RAM; max-jobs x cores must stay <= 24";
+    }
+    {
+      id = "HAO_DESKTOP:sn770-apst-and-raptor-lake-guards";
+      ok = builtins.elem "nvme_core.default_ps_max_latency_us=0" desktop.boot.kernelParams
+        && (desktop.boot.kernel.sysctl."kernel.split_lock_mitigate" or 1) == 0
+        && desktop.systemd.services ? raptor-lake-microcode-check;
+      msg = "HAO_DESKTOP must keep SN770 APST off, split-lock penalty off and the 0x12F microcode check";
     }
     {
       # 13600KF 无核显，硬解只能走 nvidia-vaapi-driver（NVDEC）。
@@ -391,7 +473,47 @@ let
     }
   ];
 
-  allChecks = repoChecks ++ perHostChecks ++ persistentChecks ++ desktopChecks ++ specificChecks;
+  # 作用域隔离：仓库内对这些「单机硬件」选项的定义只能出现在 hosts/<本机>/ 下。
+  # nixpkgs 自身模块的定义（如 nvidia 模块追加的 kernelParams）不在仓库里，不受约束。
+  hostScopedOptions = [
+    [ "boot" "kernelPackages" ]
+    [ "boot" "kernelParams" ]
+    [ "boot" "extraModprobeConfig" ]
+    [ "boot" "initrd" "availableKernelModules" ]
+    [ "boot" "initrd" "kernelModules" ]
+    [ "boot" "extraModulePackages" ]
+    [ "hardware" "nvidia" "open" ]
+    [ "hardware" "nvidia" "branch" ]
+    [ "hardware" "nvidia" "prime" "offload" "enable" ]
+    [ "hardware" "graphics" "extraPackages" ]
+    [ "hardware" "cpu" "intel" "updateMicrocode" ]
+    [ "services" "xserver" "videoDrivers" ]
+    [ "fileSystems" ]
+  ];
+  repoPrefix = toString repoRoot + "/";
+  scopeChecks = lib.concatMap
+    (name:
+      let opts = allHosts.${name}.options;
+      in map
+        (path:
+          let
+            defs = (lib.getAttrFromPath path opts).definitionsWithLocations;
+            repoFiles = map (d: toString d.file)
+              (builtins.filter (d: lib.hasPrefix repoPrefix (toString d.file)) defs);
+            hostDir = "${repoPrefix}hosts/${name}";
+            # hosts/<name>/default.nix 以目录路径记录（无结尾斜杠），需单独放行。
+            leaks = builtins.filter (f: f != hostDir && !(lib.hasPrefix "${hostDir}/" f)) repoFiles;
+          in
+          {
+            id = "${name}:host-scoped:${lib.concatStringsSep "." path}";
+            ok = leaks == [ ];
+            msg = "${lib.concatStringsSep "." path} is hardware-specific but defined outside hosts/${name}/: ${builtins.toJSON (map (lib.removePrefix repoPrefix) leaks)}";
+          })
+        hostScopedOptions)
+    # HAO_WSL 无物理硬件；且其 hardware.nvidia.open 默认值依赖未设置的驱动包，求值会失败。
+    desktopHostNames;
+
+  allChecks = repoChecks ++ perHostChecks ++ persistentChecks ++ desktopChecks ++ specificChecks ++ scopeChecks;
   failures = builtins.filter (c: !c.ok) allChecks;
   report =
     if failures == [ ] then

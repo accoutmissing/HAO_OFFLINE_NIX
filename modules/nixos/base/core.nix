@@ -11,6 +11,10 @@
     # 仍是 512M /boot（已装好的笔记本），也不会因代数过多撑爆 ESP。
     configurationLimit = lib.mkDefault 5;
     consoleMode = lib.mkDefault "keep"; # 0/keep 最兼容，避免 4K 屏无信号
+    # 关闭启动菜单里的内核命令行编辑器：开着时任何人接触键盘都能加
+    # init=/bin/sh 拿 root。救援改走 root 的 emergency shell（见 user-group.nix）
+    # 或选择上一代系统启动。
+    editor = lib.mkDefault false;
   };
 
   boot.loader.efi.canTouchEfiVariables = lib.mkDefault true; # VM 测试时 override 为 false

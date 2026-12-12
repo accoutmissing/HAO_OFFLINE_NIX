@@ -13,6 +13,9 @@
 
   # ── NVIDIA 驱动 ─────────────────────────────────────────────────────
   hardware.nvidia = {
+    # 显式锁定生产分支：不随 nixpkgs 把 stable 指向新大版本而被动升级，
+    # 升级驱动大版本变成一次有意的改动（CI 会针对锁定内核编译该模块）。
+    branch = "production";
     modesetting.enable = true;
     powerManagement.enable = true;
     powerManagement.finegrained = false;
@@ -40,6 +43,34 @@
     LIBVA_DRIVER_NAME = "nvidia";
     NVD_BACKEND = "direct";
   };
+
+  # ── niri（Wayland 合成器）+ NVIDIA 显存占用 ─────────────────────────
+  # NVIDIA 驱动默认为合成器保留很大的空闲缓冲池，niri 会因此长期多占
+  # 1 GB 左右显存（12 GB 卡上直接挤占游戏可用量）。按 niri 官方 wiki 给
+  # niri 进程套用应用 profile，把 GLVidHeapReuseRatio 设为 0。
+  environment.etc."nvidia/nvidia-application-profiles-rc.d/50-limit-free-buffer-pool-in-wayland-compositors.json".text =
+    builtins.toJSON {
+      rules = [
+        {
+          pattern = {
+            feature = "procname";
+            matches = "niri";
+          };
+          profile = "Limit Free Buffer Pool On Wayland Compositors";
+        }
+      ];
+      profiles = [
+        {
+          name = "Limit Free Buffer Pool On Wayland Compositors";
+          settings = [
+            {
+              key = "GLVidHeapReuseRatio";
+              value = 0;
+            }
+          ];
+        }
+      ];
+    };
 
   # 驱动列表
   services.xserver.videoDrivers = [ "nvidia" ];

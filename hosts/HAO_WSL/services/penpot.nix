@@ -140,8 +140,8 @@ let
         PENPOT_REDIS_URI = "redis://penpot-valkey/0";
         PENPOT_OBJECTS_STORAGE_BACKEND = "fs";
         PENPOT_OBJECTS_STORAGE_FS_DIRECTORY = "/opt/data/assets";
-        PENPOT_TELEMETRY_ENABLED = "true";
-        PENPOT_TELEMETRY_REFERER = "compose";
+        # 与 PENPOT_FLAGS 里的 disable-telemetry 保持一致（原值 "true" 自相矛盾）
+        PENPOT_TELEMETRY_ENABLED = "false";
         PENPOT_SMTP_DEFAULT_FROM = "no-reply@example.com";
         PENPOT_SMTP_DEFAULT_REPLY_TO = "no-reply@example.com";
         PENPOT_SMTP_HOST = "penpot-mailcatch";

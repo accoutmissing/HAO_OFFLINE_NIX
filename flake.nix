@@ -231,6 +231,7 @@
           '';
         invariants = import ./tests/invariants.nix {
           inherit lib pkgs myvars;
+          repoRoot = self.outPath;
           configurations = self.nixosConfigurations;
           flakeCheckNames = builtins.attrNames self.checks.${system};
         };

@@ -118,15 +118,30 @@
     description = "Low-battery graceful shutdown for lid-closed server";
     serviceConfig.Type = "oneshot";
     script = ''
-      cap=$(cat /sys/class/power_supply/BAT0/capacity 2>/dev/null || echo "")
-      online=$(cat /sys/class/power_supply/AC0/online 2>/dev/null || echo "")
+      # 电源设备名因机型而异（AC0/AC/ADP1/ACAD…），按 sysfs type 识别，
+      # 避免名字对不上时脚本静默退出、保护形同虚设。
+      cap=""
+      for b in /sys/class/power_supply/*; do
+        [ "$(cat "$b/type" 2>/dev/null)" = Battery ] || continue
+        # 跳过无线鼠标/手柄等外设电池（scope=Device）
+        [ "$(cat "$b/scope" 2>/dev/null)" = Device ] && continue
+        cap=$(cat "$b/capacity" 2>/dev/null || echo "")
+        break
+      done
+      online=""
+      for a in /sys/class/power_supply/*; do
+        [ "$(cat "$a/type" 2>/dev/null)" = Mains ] || continue
+        online=$(cat "$a/online" 2>/dev/null || echo "")
+        [ "$online" = 1 ] && break
+      done
       case "$cap" in ""|*[!0-9]*) exit 0;; esac
       [ "$online" = "0" ] || exit 0
       [ "$cap" -le 10 ] || exit 0
       echo "battery ''${cap}% with AC offline: stopping user services"
+      uid=$(${pkgs.coreutils}/bin/id -u ${myvars.username})
       ${pkgs.util-linux}/bin/runuser -u ${myvars.username} -- \
-        env XDG_RUNTIME_DIR=/run/user/1000 \
-            DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
+        env XDG_RUNTIME_DIR=/run/user/$uid \
+            DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus \
         systemctl --user stop penpot hindsight || true
       sleep 5
       systemctl poweroff
