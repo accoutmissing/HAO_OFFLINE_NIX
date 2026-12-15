@@ -79,11 +79,14 @@ jobs:
           .#checks.x86_64-linux.installer-downloads
           .#checks.x86_64-linux.installer-ventoy
 
-      # 验证三台主机的系统闭包能完整求值（只 eval 不构建，比 nix build 轻）
-      # 两台主机的硬件配置均在仓库中，安装和远程重建使用相同来源。
-      # 单次纯求值覆盖 3 台主机 + 3 个 ISO 闭包，共享内存 AST/eval cache（替代 6 次冷启）
-      - name: Evaluate all host and ISO closures (batched)
-        run: nix eval --no-write-lock-file --json .#legacyPackages.x86_64-linux.ciClosureDrvPaths
+      # 验证三台主机的系统闭包能完整求值（只 eval 不构建，比 nix build 轻）。
+      # 6 个闭包互相独立，按 4 路并行（runner 4 核）：实测 8 核 135s -> 49s，
+      # 4 核预计 1.8~2x。任一路失败 xargs 以 123 退出，整个步骤失败。
+      - name: Evaluate all host and ISO closures (parallel)
+        run: >-
+          printf '%s\n' desktop laptop wsl iso offlineDesktopIso offlineLaptopIso |
+          xargs -P4 -I{} nix eval --no-write-lock-file --raw
+          .#legacyPackages.x86_64-linux.ciClosureDrvPaths.{}
 
       # 两台主机的 NVIDIA 内核模块都针对锁定的 6.18 内核真正编译：
       # GTX 1060 走 legacy_580 闭源模块，RTX 4070 SUPER 走 production 分支 open 模块。

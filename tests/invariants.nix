@@ -78,10 +78,19 @@ let
       msg = "noctalia and oh-my-pi must NOT follow root nixpkgs (preserves Cachix hits & toolchain lock)";
     }
     {
+      # Nix 要求 nixConfig 是字面量，无法 import vars，所以这份列表只能重复；
+      # 本条是唯一防止两份漂移的检查。
       id = "repo:flake-nixConfig-matches-vars";
       ok = (flakeRaw.nixConfig.substituters or [ ]) == myvars.cachixSubstituters
         && (flakeRaw.nixConfig.trusted-public-keys or [ ]) == myvars.cachixTrustedPublicKeys;
       msg = "flake.nix nixConfig drifted from vars/default.nix substituters/cachixTrustedPublicKeys";
+    }
+    {
+      # 安装器 TUI 依赖 CJK 字体，缺了会退回方框。
+      id = "repo:installer-cjk-fonts";
+      ok = builtins.any (p: (p.pname or p.name or "") == "noto-fonts-cjk-sans")
+        allHosts.HAO_INSTALLER.config.fonts.packages;
+      msg = "installer ISO must ship noto-fonts-cjk-sans";
     }
     {
       id = "repo:treefmt-shfmt-pinned";
@@ -357,6 +366,34 @@ let
           msg = "nix-daemon proxy must be auto-detected at runtime, never hardcoded in its environment";
         }
         {
+          # EasyTier 网段在三处字面量写死：hermes 的 from=、sshd AllowUsers、
+          # 笔记本的服务/VNC 防火墙。只校验三处仍指向同一个 /24，不引入共享
+          # 变量（那会改动系统配置，风险更大）。
+          id = "${name}:easytier-cidr-consistent";
+          ok =
+            let
+              keys = cfg.users.users.hermes.openssh.authorizedKeys.keys or [ ];
+              allow = cfg.services.openssh.settings.AllowUsers or [ ];
+              fw = cfg.networking.firewall.extraCommands or "";
+              # 防火墙脚本里出现的每个 CIDR 字面量；只允许家庭网段和 EasyTier 网段。
+              tokens = lib.splitString " "
+                (builtins.replaceStrings [ "\n" "\t" "\"" ";" ] [ " " " " "" "" ] fw);
+              cidrs = builtins.filter
+                (t: builtins.match "[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+/[0-9]+" t != null)
+                tokens;
+            in
+            lib.all (k: lib.hasPrefix ''from="10.144.144.*"'' k) keys
+            && builtins.elem "hermes@10.144.144.*" allow
+            && lib.all (n: n == "10.144.144.0/24" || n == "192.168.1.0/24") cidrs;
+          msg = "hermes key pattern, sshd AllowUsers and the HAO_OFFLINE firewall must all use 10.144.144.0/24";
+        }
+        {
+          # gtk2 在 nixpkgs 是 broken；lutris 的 fhsenv 仍依赖它，必须放行才能求值。
+          id = "${name}:gtk2-broken-allowed-for-lutris";
+          ok = (cfg.nixpkgs.config.problems.handlers."gtk+".broken or "") == "warn";
+          msg = "gtk2 must stay allowed as broken while lutris' fhsenv depends on it";
+        }
+        {
           id = "${name}:prune-protects-current-and-trims-hm";
           ok = lib.hasInfix "home-manager" pruneScript
             && lib.hasInfix "Keeping current generation" pruneScript;
@@ -576,6 +613,12 @@ let
         && !(builtins.elem 1080 wsl.networking.firewall.allowedTCPPorts)
         && (wsl.services.journald.settings.Journal.MaxRetentionSec or null) != null;
       msg = "HAO_WSL mailcatcher must bind 127.0.0.1 only (no firewall opening) and journald must be bounded";
+    }
+    {
+      # WSL 不导入 base/desktop，base/nix.nix 的容量回收不生效，必须自己开 GC。
+      id = "HAO_WSL:nix-gc-enabled";
+      ok = (wsl.nix.gc.automatic or false) && (wsl.nix.gc.dates or [ ]) != [ ];
+      msg = "HAO_WSL must enable its own nix.gc (it does not import base/desktop modules)";
     }
     {
       id = "HAO_WSL:hindsight-env-check-and-sandbox";
