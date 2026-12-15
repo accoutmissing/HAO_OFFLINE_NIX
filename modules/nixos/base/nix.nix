@@ -164,13 +164,20 @@
       fi
       # 只有 daemon 主进程、没有任何客户端子进程时才重启，避免打断构建；
       # 繁忙时保留 pending 标记，静默等下一轮（不重复刷日志）。
+      # pending 里记录排队时 daemon 的 MainPID：PID 变了才算重启生效。若排队的
+      # 重启被后来的事务取消，标记会保留，下一轮重试。
+      current_pid="$(systemctl show -p MainPID --value nix-daemon.service)"
+      if [[ -s $pending && "$(cat "$pending")" != "$current_pid" ]]; then
+        rm -f "$pending"
+        exit 0
+      fi
       if (( $(pgrep -c -x nix-daemon || true) <= 1 )); then
         # 必须 --no-block：同步 restart 会等待 nix-daemon 的 job，而该 job 因本单元的
         # Before= 正在等本单元退出，同一事务内互相死锁（switch-to-configuration 挂起）。
         # 排队后 daemon 无论何时启动都会读到上面已写入的 env 文件。
+        printf '%s\n' "$current_pid" >"$pending"
         systemctl restart --no-block nix-daemon.service
-        rm -f "$pending"
-        echo "nix-daemon restarted to apply proxy setting"
+        echo "nix-daemon restart queued to apply proxy setting"
       fi
     '';
   };
