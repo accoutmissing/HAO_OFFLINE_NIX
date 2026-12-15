@@ -121,7 +121,12 @@
     before = [ "nix-daemon.service" ];
     wantedBy = [ "multi-user.target" ];
     path = with pkgs; [ coreutils procps systemd ];
-    serviceConfig.Type = "oneshot";
+    serviceConfig = {
+      Type = "oneshot";
+      # oneshot 默认无启动超时；探测异常时会永久拖住 multi-user.target 和
+      # nixos-rebuild switch。
+      TimeoutStartSec = "15s";
+    };
     script = ''
       set -euo pipefail
       env_file=/run/nix-daemon-proxy.env
@@ -160,7 +165,10 @@
       # 只有 daemon 主进程、没有任何客户端子进程时才重启，避免打断构建；
       # 繁忙时保留 pending 标记，静默等下一轮（不重复刷日志）。
       if (( $(pgrep -c -x nix-daemon || true) <= 1 )); then
-        systemctl restart nix-daemon.service
+        # 必须 --no-block：同步 restart 会等待 nix-daemon 的 job，而该 job 因本单元的
+        # Before= 正在等本单元退出，同一事务内互相死锁（switch-to-configuration 挂起）。
+        # 排队后 daemon 无论何时启动都会读到上面已写入的 env 文件。
+        systemctl restart --no-block nix-daemon.service
         rm -f "$pending"
         echo "nix-daemon restarted to apply proxy setting"
       fi
