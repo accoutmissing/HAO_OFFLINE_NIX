@@ -5,13 +5,10 @@ let
 
   scriptBody = path: removePrefix "#!/usr/bin/env bash\n" (builtins.readFile path);
 
-  # 与 noctalia.nix 统一写法：先取 system，再引用 flake 的包
   system = pkgs.stdenv.hostPlatform.system;
 
-  # V5 包：给 OSD 提示与动作绑定用
   noctaliaPkg = inputs.noctalia.packages.${system}.default;
 
-  # omp 来自 oh-my-pi flake 的源码构建（flake.lock 固定版本）
   omp = inputs.oh-my-pi.packages.${system}.omp;
 
   haoAgent = pkgs.writeShellApplication {

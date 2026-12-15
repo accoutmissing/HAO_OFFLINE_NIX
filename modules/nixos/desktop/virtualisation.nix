@@ -1,20 +1,17 @@
 { config, myvars, pkgs, ... }:
 {
-  # 容器
   virtualisation = {
     podman = {
       enable = true;
-      dockerCompat = true; # 兼容 docker 命令
+      dockerCompat = true;
       defaultNetwork.settings.dns_enabled = true;
-      # 每周清理悬空镜像、已停止容器和无主网络，防止 /var/lib/containers 只增不减。
-      # 不加 --all：仍被标记的镜像（即便暂未运行）不会被删。
+      # 不加 --all：保留有标签的镜像
       autoPrune = {
         enable = true;
         dates = "weekly";
       };
     };
 
-    # 虚拟机
     libvirtd = {
       enable = true;
       onShutdown = "shutdown";
@@ -24,8 +21,7 @@
   };
 
   programs.virt-manager.enable = true;
-  # 与本模块启用的服务同处声明：podman（rootless 与 socket）、libvirtd（virt-manager）、
-  # kvm（quickemu 直接访问 /dev/kvm）。
+  # kvm 供 quickemu 直接访问 /dev/kvm
   users.users.${myvars.username}.extraGroups = [ "podman" "libvirtd" "kvm" ];
 
   # 只管理已经定义的 default 网络，不覆盖用户自定义网络或创建新网段。
@@ -55,6 +51,6 @@
     '';
   };
 
-  # ARM 容器/交叉编译支持（podman / docker）
+  # ARM 容器 / 交叉编译
   boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
 }

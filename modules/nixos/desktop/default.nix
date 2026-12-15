@@ -1,5 +1,5 @@
 { mylib, ... }:
 {
-  # scanPaths 自动导入当前目录下所有 .nix 文件和子目录（含 networking/）
+  # 自动导入本目录下所有 .nix 与子目录：不要在这里放非模块文件
   imports = mylib.scanPaths ./.;
 }

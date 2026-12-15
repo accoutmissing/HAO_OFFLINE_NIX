@@ -15,7 +15,6 @@ in
   };
 
   config = mkIf cfg.enable {
-    # ── Steam（Proton 运行 AAA 游戏） ──────────────────────────────────
     programs.steam = {
       enable = true;
       extraCompatPackages = [ pkgs.proton-ge-bin ];
@@ -27,31 +26,25 @@ in
       ];
     };
 
-    # ── GameMode（系统级游戏性能优化） ─────────────────────────────────
     programs.gamemode.enable = true;
 
-    # Wine 11 / GE-Proton 自动选择可用的 NTSYNC；保留开关便于按游戏对比。
+    # Wine 11 / GE-Proton 会自动使用 NTSYNC；保留开关便于按游戏对比
     boot.kernelModules = lib.optionals cfg.ntsync.enable [ "ntsync" ];
     services.udev.extraRules = lib.mkIf cfg.ntsync.enable ''
       KERNEL=="ntsync", SUBSYSTEM=="misc", GROUP="users", MODE="0660"
     '';
 
-    # nixpkgs 2026-11 起把 gtk2 标记为 broken（NixOS/nixpkgs#410814：最终版
-    # 2.24.33 停在 2020-12，计划 27.05 移除），而 lutris 的 fhsenv rootfs 仍然
-    # 把 gtk+2.24.33 拖进闭包，于是整台桌面的 toplevel 直接拒绝求值：
-    #   error: Refusing to evaluate package 'gtk+-2.24.33' ... because it has problems
-    # 官方给的出口就是 problems.handlers。这里是有意的、有期限的放行：warn 会在
-    # 构建日志里继续提示，等 lutris 迁到 gtk3 就该删掉这条。
+    # gtk2 已标记 broken（nixpkgs#410814），但 lutris 的 fhsenv 仍依赖它，否则整机拒绝求值。
+    # 临时放行，lutris 迁到 gtk3 后删除。
     nixpkgs.config.problems.handlers."gtk+".broken = "warn";
 
-    # ── 系统级游戏包 ────────────────────────────────────────────────────
     environment.systemPackages = with pkgs; [
       lutris
-      heroic # Epic/GOG/亚马逊游戏客户端
-      protonup-qt # Proton 版本管理（GUI）
-      vkbasalt # Vulkan 后处理（锐化/增强）
+      heroic
+      protonup-qt
+      vkbasalt
       mangohud
-      wineWow64Packages.stable # 日用 Wine，支持 32/64 位 Windows 程序
+      wineWow64Packages.stable
       winetricks
       protonplus
       umu-launcher

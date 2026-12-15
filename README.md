@@ -18,7 +18,7 @@
 | 🖥️ Windows 应用 | KVM/QEMU Windows VM（virt-manager / quickemu，swtpm + OVMF） |
 | 🌐 网络 | EasyTier P2P 组网 + Clash Verge 代理 |
 | 🐳 容器 | Podman（docker 兼容）+ libvirtd KVM |
-| 🔒 安全 | SSH 禁密码、root 登录锁定、root-only 运行时 secrets；wheel 组拥有免密 sudo 和 Nix trusted-user 权限 |
+| 🔒 安全 | SSH 禁密码、root 登录锁定、root-only 运行时 secrets；admin sudo 需密码，免密 root 仅限 EasyTier 内网登录的 hermes |
 | 🔄 系统 | Linux 6.18 LTS 显式锁定 + Btrfs zstd 压缩 + zram；桌面主机基于 SQLite + flock 按 50 GiB 容量回收旧代，WSL 单独配置 weekly GC |
 | 🇨🇳 国内优化 | 清华/中科大镜像全主机前置去重 + 超时与开机等待优化（`timeout=2`，禁用 `wait-online` 阻塞） |
 | 🔧 CI | GitHub Actions：格式/脚本/104 项全主机不变量测试/单次批量求值始终运行；安装器 VM 测试拆出默认 checks，仅相关改动触发 |
@@ -177,7 +177,7 @@ opencode auth login
 各 CLI 的登录与命令确认行为取决于其版本及用户配置；请勿将凭据提交到仓库或写入 Nix 表达式。权限提示不能替代系统隔离。
 `omp` 与 `noctalia` 均在 `flake.nix` 中锁定版本 tag 且保留各自上游 `nixpkgs` 锁（不 `follows` 根 `nixpkgs`），避免每周更新根 `nixpkgs` 时反复重编 `omp` 或触发上游库兼容冲突。需要更新时执行 `nix flake update oh-my-pi` 或调整 tag 后运行 `nix flake lock`，检查锁文件与变更后重新构建。
 
-当前配置允许 wheel 组免密 sudo，且将 `@wheel` 列为 Nix trusted-users；以该组用户身份运行的 Agent 可能获得系统级权限。`admin` 账户及其 SSH 密钥应按 root 权限保护，运行前请检查各 Agent 的权限设置。
+**权限模型（HAO_OFFLINE / HAO_DESKTOP）：** `admin` 执行 sudo 需要密码，且不在 Nix trusted-users 中，因此本机以 `admin` 运行的 Agent 无法静默获得 root。唯一免密 root 的账户是 `hermes`，它只能从 EasyTier 内网 `10.144.144.0/24` 用 `hermesSshAuthorizedKeys` 中的密钥 SSH 登录（authorized_keys `from=` 与 sshd `AllowUsers` 双重限制）；内网不可达时没有任何免密提权路径。HAO_WSL 仍为免密 sudo 的调试环境。
 
 ## 📚 相关链接
 
