@@ -366,6 +366,28 @@ let
           msg = "nix-daemon proxy must be auto-detected at runtime, never hardcoded in its environment";
         }
         {
+          # EasyTier 网段在三处字面量写死：hermes 的 from=、sshd AllowUsers、
+          # 笔记本的服务/VNC 防火墙。只校验三处仍指向同一个 /24，不引入共享
+          # 变量（那会改动系统配置，风险更大）。
+          id = "${name}:easytier-cidr-consistent";
+          ok =
+            let
+              keys = cfg.users.users.hermes.openssh.authorizedKeys.keys or [ ];
+              allow = cfg.services.openssh.settings.AllowUsers or [ ];
+              fw = cfg.networking.firewall.extraCommands or "";
+              # 防火墙脚本里出现的每个 CIDR 字面量；只允许家庭网段和 EasyTier 网段。
+              tokens = lib.splitString " "
+                (builtins.replaceStrings [ "\n" "\t" "\"" ";" ] [ " " " " "" "" ] fw);
+              cidrs = builtins.filter
+                (t: builtins.match "[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+/[0-9]+" t != null)
+                tokens;
+            in
+            lib.all (k: lib.hasPrefix ''from="10.144.144.*"'' k) keys
+            && builtins.elem "hermes@10.144.144.*" allow
+            && lib.all (n: n == "10.144.144.0/24" || n == "192.168.1.0/24") cidrs;
+          msg = "hermes key pattern, sshd AllowUsers and the HAO_OFFLINE firewall must all use 10.144.144.0/24";
+        }
+        {
           # gtk2 在 nixpkgs 是 broken；lutris 的 fhsenv 仍依赖它，必须放行才能求值。
           id = "${name}:gtk2-broken-allowed-for-lutris";
           ok = (cfg.nixpkgs.config.problems.handlers."gtk+".broken or "") == "warn";
