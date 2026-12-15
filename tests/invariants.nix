@@ -357,6 +357,17 @@ let
           msg = "nix-daemon proxy must be auto-detected at runtime, never hardcoded in its environment";
         }
         {
+          # 同步 restart 会与 Before=nix-daemon.service 在同一事务里互等；
+          # oneshot 默认无启动超时，异常时会永久拖住 multi-user.target。
+          id = "${name}:nix-daemon-proxy-detect-nonblocking";
+          ok = (cfg.systemd.services.nix-daemon-proxy-detect.serviceConfig.TimeoutStartSec or null) != null
+            && lib.any (l: lib.hasInfix "restart --no-block nix-daemon.service" l)
+            (lib.splitString "\n" cfg.systemd.services.nix-daemon-proxy-detect.script)
+            && !(lib.any (l: lib.hasInfix "systemctl restart nix-daemon.service" l)
+            (lib.splitString "\n" cfg.systemd.services.nix-daemon-proxy-detect.script));
+          msg = "nix-daemon-proxy-detect must restart nix-daemon with --no-block and set TimeoutStartSec";
+        }
+        {
           id = "${name}:prune-protects-current-and-trims-hm";
           ok = lib.hasInfix "home-manager" pruneScript
             && lib.hasInfix "Keeping current generation" pruneScript;
