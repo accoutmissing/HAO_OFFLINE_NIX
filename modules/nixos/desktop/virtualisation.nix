@@ -21,8 +21,11 @@
   };
 
   programs.virt-manager.enable = true;
-  # kvm 供 quickemu 直接访问 /dev/kvm
-  users.users.${myvars.username}.extraGroups = [ "podman" "libvirtd" "kvm" ];
+  # kvm 供 quickemu 直接访问 /dev/kvm。
+  # 不放 libvirtd 组：nixpkgs 的 polkit 规则对该组直接放行 qemu:///system，
+  # 等价免密 root（定义挂载 / 的 domain 即可）；不在组内时 virt-manager 会走
+  # polkit-niri 密码弹窗，与 sudo 对齐。
+  users.users.${myvars.username}.extraGroups = [ "podman" "kvm" ];
 
   # 只管理已经定义的 default 网络，不覆盖用户自定义网络或创建新网段。
   systemd.services.libvirt-default-network = {

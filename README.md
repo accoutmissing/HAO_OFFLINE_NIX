@@ -177,7 +177,7 @@ opencode auth login
 各 CLI 的登录与命令确认行为取决于其版本及用户配置；请勿将凭据提交到仓库或写入 Nix 表达式。权限提示不能替代系统隔离。
 `omp` 与 `noctalia` 均在 `flake.nix` 中锁定版本 tag 且保留各自上游 `nixpkgs` 锁（不 `follows` 根 `nixpkgs`），避免每周更新根 `nixpkgs` 时反复重编 `omp` 或触发上游库兼容冲突。需要更新时执行 `nix flake update oh-my-pi` 或调整 tag 后运行 `nix flake lock`，检查锁文件与变更后重新构建。
 
-**权限模型（HAO_OFFLINE / HAO_DESKTOP）：** `admin` 执行 sudo 需要密码，且不在 Nix trusted-users 中，因此本机以 `admin` 运行的 Agent 无法静默获得 root。唯一免密 root 的账户是 `hermes`，它只能从 EasyTier 内网 `10.144.144.0/24` 用 `hermesSshAuthorizedKeys` 中的密钥 SSH 登录（authorized_keys `from=` 与 sshd `AllowUsers` 双重限制）；内网不可达时没有任何免密提权路径。HAO_WSL 仍为免密 sudo 的调试环境。
+**权限模型（HAO_OFFLINE / HAO_DESKTOP）：** `admin` 执行 sudo 需要密码，且不在 Nix trusted-users 中，因此本机以 `admin` 运行的 Agent 无法静默获得 root。唯一免密 root 的账户是 `hermes`，它只能从 EasyTier 内网 `10.144.144.0/24` 用 `hermesSshAuthorizedKeys` 中的密钥 SSH 登录（authorized_keys `from=` 与 sshd `AllowUsers` 双重限制）；内网不可达时没有任何免密提权路径。`admin` 也不在 `libvirtd`/`docker` 组：前者可经 polkit 规则无密码操作 `qemu:///system`（等价 root），后者可经 rootful 容器 socket 提权；virt-manager 连接 `qemu:///system` 时走 polkit-niri 密码弹窗，与 sudo 对齐。`kvm` 组保留，供 quickemu 访问 `/dev/kvm`。HAO_WSL 仍为免密 sudo 的调试环境。
 
 ## 📚 相关链接
 

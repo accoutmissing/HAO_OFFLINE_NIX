@@ -357,6 +357,22 @@ let
           msg = "nix-daemon proxy must be auto-detected at runtime, never hardcoded in its environment";
         }
         {
+          # libvirtd 组经 nixpkgs 的 polkit 规则对 org.libvirt.unix.manage 直接 YES，
+          # 等价免密 root；docker 组同理。podman 组只在开放 rootful socket 时才有
+          # 同类风险。kvm 必须保留，quickemu 需要 /dev/kvm。
+          id = "${name}:no-root-equivalent-groups";
+          ok =
+            let
+              groups = cfg.users.users.${myvars.username}.extraGroups;
+              podmanSocket = cfg.virtualisation.podman.dockerSocket.enable or false;
+            in
+            !(builtins.elem "libvirtd" groups)
+            && !(builtins.elem "docker" groups)
+            && !(podmanSocket && builtins.elem "podman" groups)
+            && builtins.elem "kvm" groups;
+          msg = "admin must not be in libvirtd/docker (passwordless qemu:///system or rootful container socket); kvm stays for quickemu";
+        }
+        {
           id = "${name}:prune-protects-current-and-trims-hm";
           ok = lib.hasInfix "home-manager" pruneScript
             && lib.hasInfix "Keeping current generation" pruneScript;
