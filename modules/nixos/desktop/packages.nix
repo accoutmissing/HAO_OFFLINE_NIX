@@ -4,9 +4,6 @@
     qq
     wechat
 
-    gimp
-    inkscape
-    krita
     blender
     font-manager
 

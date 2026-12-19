@@ -10,7 +10,7 @@
 | 🪟 桌面 | Niri（滚动平铺 Wayland，原生模糊/圆角）+ Noctalia v5.6 壳层（悬浮胶囊 bar/启动器/锁屏，默认关空 dock）+ Noctalia Greeter 原生图形登录 |
 | 💿 安装 | 中文全屏向导 + 按机型离线镜像 + 整盘分区；部分安装阶段可重试 |
 | 🔤 中文输入 | Fcitx5 + Rime |
-| 🎨 设计 | GIMP / Inkscape / Krita / Blender 全套 |
+| 🎨 设计 | Blender 全套 |
 | 🛠️ 开发 | Node.js / Python / pnpm / lazygit / Starship 提示符 |
 | 🤖 原生 AI | Codex / OpenCode / OMP / DST，快捷呼出并保留 tmux 持久会话（含 Noctalia Luau 状态插件） |
 | 🎮 游戏 | Steam + Lutris + GameMode + MangoHud + Gamescope |
