@@ -34,6 +34,11 @@
       url = "github:nix-community/NixOS-WSL/main";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    nixcraft = {
+      url = "github:Biaogo/nixcraft";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =

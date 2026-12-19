@@ -185,6 +185,26 @@
         "type": "github"
       }
     },
+    "nixcraft": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797625911,
+        "narHash": "sha256-IBG8aT29uZxtk4Q7Lb93moITt4a4kC5V1BaSVFuXTzQ=",
+        "owner": "Biaogo",
+        "repo": "nixcraft",
+        "rev": "4ccdb6a38a2c21ceea13b999f6bf58f60ae5eaa4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Biaogo",
+        "repo": "nixcraft",
+        "type": "github"
+      }
+    },
     "nixos-wsl": {
       "inputs": {
         "flake-compat": "flake-compat",
@@ -316,6 +336,7 @@
       "inputs": {
         "disko": "disko",
         "home-manager": "home-manager",
+        "nixcraft": "nixcraft",
         "nixos-wsl": "nixos-wsl",
         "nixpkgs": "nixpkgs",
         "noctalia": "noctalia",
