@@ -118,7 +118,6 @@
 
   systemd.services.nix-daemon-proxy-detect = {
     description = "Select HTTP proxy for nix-daemon based on local Clash availability";
-    before = [ "nix-daemon.service" ];
     wantedBy = [ "multi-user.target" ];
     path = with pkgs; [ coreutils procps systemd ];
     serviceConfig.Type = "oneshot";
@@ -160,7 +159,7 @@
       # 只有 daemon 主进程、没有任何客户端子进程时才重启，避免打断构建；
       # 繁忙时保留 pending 标记，静默等下一轮（不重复刷日志）。
       if (( $(pgrep -c -x nix-daemon || true) <= 1 )); then
-        systemctl restart nix-daemon.service
+        systemctl restart --no-block nix-daemon.service
         rm -f "$pending"
         echo "nix-daemon restarted to apply proxy setting"
       fi
