@@ -22,7 +22,7 @@
 
     # 不 follow nixpkgs：避免工具链随滚动源破坏构建
     oh-my-pi = {
-      url = "github:can1357/oh-my-pi/v19.4.5";
+      url = "github:can1357/oh-my-pi/v19.9.1";
     };
 
     treefmt-nix = {
